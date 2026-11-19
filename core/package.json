@@ -1,0 +1,31 @@
+{
+  "name": "@circle/client-core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Platform-independent Circle client: gateway API, connection state machine, timeline, config. Platforms supply storage and WebSocket.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "tsc -p tsconfig.json && node --test --test-timeout=30000 --test-force-exit \"test/*.test.js\""
+  },
+  "dependencies": {
+    "@circle/protocol": "link:../../circle-gateway/protocol"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^7.0.2",
+    "ws": "^8.18.0"
+  },
+  "engines": {
+    "node": ">=24.9.0"
+  }
+}

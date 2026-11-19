@@ -1,0 +1,237 @@
+// CircleClient against a real circle-gateway (from the sibling repo) and its fake agent:
+// pairing, chat, the offline outbox, catching up from the cache, cards, abort, revocation
+// and a server reset. Needs `pnpm build` in ../../circle-gateway first.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import WebSocket from 'ws'
+import { CircleClient, Timeline } from '../dist/index.js'
+import { fakeAgent, startGateway, until } from '../../../circle-gateway/gateway/test/helpers.js'
+
+/** In-memory platform; `shared` lets two client instances use the same "disk". */
+function memoryPlatform(shared = { kv: new Map(), secrets: new Map(), cache: new Map() }) {
+  const store = map => ({
+    get: async key => (map.has(key) ? structuredClone(map.get(key)) : undefined),
+    set: async (key, value) => void map.set(key, structuredClone(value)),
+    delete: async key => void map.delete(key),
+  })
+  return {
+    shared,
+    kv: store(shared.kv),
+    cache: store(shared.cache),
+    secrets: store(shared.secrets),
+    openSocket: (url, token) => new WebSocket(url, { headers: { authorization: `Bearer ${token}` } }),
+    client: { name: 'test', version: '0.0.0', platform: 'test' },
+  }
+}
+
+function watch(client) {
+  const statuses = []
+  const toasts = []
+  client.on('status', s => statuses.push(s))
+  client.on('toast', t => toasts.push(t))
+  const phase = (predicate, timeoutMs) => until(() => predicate(client.status), timeoutMs)
+  const item = (predicate, timeoutMs) => until(() => client.items().find(predicate), timeoutMs).then(() => client.items().find(predicate))
+  return { statuses, toasts, phase, item }
+}
+
+const connected = s => s.phase === 'connected'
+const idle = s => s.phase === 'connected' && s.agent.state === 'idle'
+
+test('pairs, chats, and redraws from the cache without duplicates', async () => {
+  const gw = await startGateway()
+  const agent = await fakeAgent(gw)
+  const platform = memoryPlatform()
+  const client = new CircleClient(platform)
+  const w = watch(client)
+  try {
+    await client.start()
+    assert.equal(client.status.phase, 'setup')
+    const probe = await client.probe(gw.http.replace('http://', ''))
+    assert.equal(probe.insecure, false)
+
+    const binding = await client.pair(gw.http, gw.store.createSetupCode(60_000), 'Test Mac')
+    assert.equal(binding.device.name, 'Test Mac')
+    await w.phase(idle)
+
+    client.send('hello')
+    const reply = await w.item(i => i.kind === 'assistant')
+    assert.equal(reply.text, 'echo: hello')
+    const tool = client.items().find(i => i.kind === 'tool')
+    assert.deepEqual([tool.name, tool.status, tool.output], ['read', 'done', 'file a'])
+    const mine = client.items().find(i => i.kind === 'user')
+    assert.equal(mine.pending, undefined)
+    client.stop()
+
+    // A second start on the same "disk" redraws from cache and only catches up on new events.
+    const again = new CircleClient(memoryPlatform(platform.shared))
+    let firstReset
+    again.on('reset', items => (firstReset ??= items.map(i => i.kind)))
+    await again.start()
+    assert.deepEqual(firstReset, ['user', 'tool', 'assistant'])
+    await until(() => again.status.phase === 'connected')
+    await new Promise(r => setTimeout(r, 100))
+    assert.equal(again.items().length, 3)
+    again.stop()
+  } finally {
+    client.stop()
+    agent.close()
+    await gw.stop()
+  }
+})
+
+test('messages typed while the gateway is unreachable are sent after reconnecting', async () => {
+  const gw = await startGateway()
+  const platform = memoryPlatform()
+  const client = new CircleClient(platform)
+  const w = watch(client)
+  let agent
+  try {
+    await client.start()
+    await client.pair(gw.http, gw.store.createSetupCode(60_000), 'laptop')
+    await w.phase(connected)
+    // Gateway goes away; the client keeps retrying.
+    await gw.stop({ keep: true })
+    await w.phase(s => s.phase === 'reconnecting')
+    client.send('while offline')
+    assert.equal(client.items().at(-1).pending, true)
+
+    const back = await startGateway({ dir: gw.dataDir })
+    // Same data, new port: point the stored binding at it (a real restart keeps the port).
+    platform.shared.kv.get('config').binding.baseUrl = back.http
+    client.stop()
+    const resumed = new CircleClient(memoryPlatform(platform.shared))
+    const w2 = watch(resumed)
+    await resumed.start()
+    agent = await fakeAgent(back)
+    const reply = await w2.item(i => i.kind === 'assistant', 8000)
+    assert.equal(reply.text, 'echo: while offline')
+    assert.equal(resumed.items().filter(i => i.kind === 'user').length, 1)
+    assert.deepEqual(agent.state.queries, ['while offline'])
+    resumed.stop()
+    agent.close()
+    await back.stop()
+  } finally {
+    client.stop()
+  }
+})
+
+test('cards: answer from one device, closed on the other; abort ends the turn', async () => {
+  const gw = await startGateway()
+  const agent = await fakeAgent(gw)
+  const a = new CircleClient(memoryPlatform())
+  const b = new CircleClient(memoryPlatform())
+  const wa = watch(a)
+  const wb = watch(b)
+  try {
+    await a.start()
+    await b.start()
+    await a.pair(gw.http, gw.store.createSetupCode(60_000), 'phone')
+    await b.pair(gw.http, gw.store.createSetupCode(60_000), 'laptop')
+    await wa.phase(idle)
+    await wb.phase(idle)
+
+    a.send('ask')
+    const cardA = await wa.item(i => i.kind === 'card' && i.status === 'open')
+    await wb.item(i => i.kind === 'card' && i.status === 'open')
+    b.answer(cardA.card.id, { action: 'answer', answers: [{ id: 'q', selected: ['16:00'] }] })
+    await wa.item(i => i.kind === 'card' && i.status === 'answered')
+    const reply = await wa.item(i => i.kind === 'assistant')
+    assert.match(reply.text, /16:00/)
+
+    // Answering a closed card is reported, not thrown.
+    a.answer(cardA.card.id, { action: 'cancel' })
+    await until(() => wa.toasts.length > 0)
+    assert.match(wa.toasts[0].text, /已经回答过/)
+
+    a.send('hang')
+    await wa.phase(s => s.phase === 'connected' && s.agent.state === 'running')
+    a.abort()
+    await wb.item(i => i.kind === 'notice' && i.code === 'turn_aborted')
+    await wa.phase(idle)
+  } finally {
+    a.stop()
+    b.stop()
+    agent.close()
+    await gw.stop()
+  }
+})
+
+test('a device revoked elsewhere goes back to setup', async () => {
+  const gw = await startGateway()
+  const phone = new CircleClient(memoryPlatform())
+  const laptop = new CircleClient(memoryPlatform())
+  const wp = watch(phone)
+  try {
+    await phone.start()
+    await laptop.start()
+    const p = await phone.pair(gw.http, gw.store.createSetupCode(60_000), 'phone')
+    await laptop.pair(gw.http, gw.store.createSetupCode(60_000), 'laptop')
+    await wp.phase(connected)
+    const devices = await laptop.devices()
+    assert.deepEqual(devices.map(d => d.name).sort(), ['laptop', 'phone'])
+    await laptop.revoke(p.device.id)
+    await wp.phase(s => s.phase === 'needs-attention' && s.reason === 'signed-out')
+    assert.equal(phone.binding, null)
+
+    // Signing out revokes this device on the server too.
+    await laptop.signOut()
+    assert.equal(laptop.binding, null)
+    assert.equal(gw.store.deviceCount(), 0)
+  } finally {
+    phone.stop()
+    laptop.stop()
+    await gw.stop()
+  }
+})
+
+test('a server reset clears the cached conversation', async () => {
+  const gw = await startGateway()
+  const agent = await fakeAgent(gw)
+  const platform = memoryPlatform()
+  const client = new CircleClient(platform)
+  const w = watch(client)
+  try {
+    await client.start()
+    await client.pair(gw.http, gw.store.createSetupCode(60_000), 'laptop')
+    await w.phase(idle)
+    client.send('hello')
+    await w.item(i => i.kind === 'assistant')
+    client.stop()
+    // Pretend the cached data came from another server.
+    platform.shared.kv.get('config').binding.serverId = 'srv_old'
+    platform.shared.cache.set('history/srv_old', platform.shared.cache.get(`history/${gw.store.serverId()}`))
+    const again = new CircleClient(memoryPlatform(platform.shared))
+    const w2 = watch(again)
+    await again.start()
+    assert.equal(again.items().length, 3)
+    await until(() => w2.toasts.length > 0).catch(error => {
+      throw new Error(`${error.message}; statuses ${JSON.stringify(w2.statuses)}`)
+    })
+    assert.match(w2.toasts[0].text, /重置/)
+    assert.equal(again.binding.serverId, gw.store.serverId())
+    // Rebuilt from the server's recent history, not the stale cache.
+    await until(() => again.items().length === 3 && again.status.phase === 'connected')
+    again.stop()
+  } finally {
+    client.stop()
+    agent.close()
+    await gw.stop()
+  }
+})
+
+test('timeline folds events idempotently and marks stale cards', () => {
+  const t = new Timeline()
+  t.addPending('c1', 'hi', 1)
+  t.apply({ seq: 1, time: 2, kind: 'user_message', clientId: 'c1', text: 'hi', deviceId: 'd' })
+  t.apply({ seq: 2, time: 3, kind: 'tool_start', toolCallId: 'x', name: 'bash', args: '{}' })
+  t.apply({ seq: 3, time: 4, kind: 'card', card: { id: 'k', kind: 'approval', toolName: 'bash', createdAt: 4 } })
+  assert.deepEqual(t.apply({ seq: 2, time: 3, kind: 'tool_start', toolCallId: 'x', name: 'bash', args: '{}' }), [])
+  t.apply({ seq: 4, time: 5, kind: 'turn_end', outcome: 'aborted' })
+  assert.equal(t.get('tool:x').status, 'stopped')
+  assert.equal(t.get('user:c1').pending, undefined)
+  assert.equal(t.syncOpenCards([]).length, 1)
+  assert.equal(t.get('card:k').status, 'aborted')
+  const copy = new Timeline(JSON.parse(JSON.stringify(t.snapshot())))
+  assert.equal(copy.cursor, 4)
+  assert.equal(copy.list().length, 4)
+})
