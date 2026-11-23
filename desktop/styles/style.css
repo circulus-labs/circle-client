@@ -68,6 +68,11 @@ html,
 body {
   height: 100%;
   margin: 0;
+  /* The page itself never scrolls; only inner panes do. Without this, macOS
+     WebKit rubber-bands the whole document at a pane's top/bottom edge, dragging
+     the top bar and composer along with it. */
+  overflow: hidden;
+  overscroll-behavior: none;
 }
 
 body {
@@ -226,7 +231,9 @@ body[data-platform='macos'] .topbar {
 
 main {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 24px 16px 12px;
 }
 .conversation,
