@@ -8,26 +8,91 @@
   "type": "module",
   "main": "dist/main.js",
   "scripts": {
-    "build": "tsc -p tsconfig.json",
-    "start": "tsc -p tsconfig.json && electron .",
-    "test": "tsc -p tsconfig.json"
-  },
-  "dependencies": {
-    "@circle/client-core": "link:../core",
-    "dompurify": "3.4.18",
-    "marked": "18.2.1",
-    "ws": "^8.18.3"
+    "build": "node scripts/build.mjs",
+    "start": "node scripts/build.mjs && electron .",
+    "test": "tsc -p tsconfig.json --noEmit",
+    "dist": "node scripts/build.mjs && electron-builder --publish never"
   },
   "devDependencies": {
+    "@circle/client-core": "link:../core",
     "@types/node": "^24.0.0",
     "@types/ws": "^8.18.1",
+    "dompurify": "3.4.18",
     "electron": "45.3.4",
-    "typescript": "^7.0.2"
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "marked": "18.2.1",
+    "typescript": "^7.0.2",
+    "ws": "^8.18.3"
   },
   "pnpm": {
-    "onlyBuiltDependencies": ["electron"]
+    "onlyBuiltDependencies": [
+      "electron",
+      "esbuild"
+    ]
   },
   "engines": {
     "node": ">=24.9.0"
+  },
+  "author": "Circulus Labs",
+  "build": {
+    "appId": "com.circulus.circle",
+    "productName": "Circle",
+    "copyright": "Copyright © Circulus Labs",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/main.js",
+      "src/preload.cjs",
+      "renderer/**/*",
+      "package.json"
+    ],
+    "artifactName": "Circle-${version}-${os}-${arch}.${ext}",
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "category": "public.app-category.productivity",
+      "identity": "-",
+      "hardenedRuntime": false
+    },
+    "dmg": {
+      "writeUpdateInfo": false
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "differentialPackage": false
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "category": "Utility"
+    }
   }
 }

@@ -4,3 +4,7 @@ dist/
 .DS_Store
 __pycache__/
 .venv/
+
+# desktop build output
+desktop/release/
+desktop/renderer/vendor/
