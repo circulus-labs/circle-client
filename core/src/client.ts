@@ -6,7 +6,7 @@
 //
 // Connection phases follow docs/connection-state.md §6. Messages typed while offline are
 // kept in a persistent outbox and resent after reconnecting; the gateway drops duplicates.
-import { PROTOCOL_VERSION, type AgentStatus, type CardResponse, type ClientMessage, type ConnectorInfo, type ConnectResponse, type DeviceInfo, type ToolPolicy, type InfoResponse, type ServerMessage } from '@circle/protocol'
+import { ATTACHMENTS_PER_MESSAGE, PROTOCOL_VERSION, type AgentStatus, type Attachment, type CardResponse, type ClientMessage, type ConnectorInfo, type ConnectResponse, type DeviceInfo, type ToolPolicy, type InfoResponse, type ServerMessage } from '@circle/protocol'
 import { ApiError, GatewayApi } from './api.js'
 import { CONFIG_KEY, CREDENTIAL_KEY, emptyConfig, isInsecureRemote, migrateConfig, normalizeBaseUrl, type Binding, type ClientConfig, type DeviceCredential } from './config.js'
 import { Emitter, type Platform } from './platform.js'
@@ -33,6 +33,8 @@ export interface ClientEvents extends Record<string, unknown> {
 interface OutboxEntry {
   clientId: string
   text: string
+  /** Already uploaded; only the ids go in the frame. */
+  attachments?: Attachment[]
 }
 
 const PING_EVERY_MS = 25_000
@@ -163,16 +165,32 @@ export class CircleClient extends Emitter<ClientEvents> {
 
   // ------------------------------------------------------------------ conversation
 
-  /** Sends a message (queued while offline). Returns its client id. */
-  send(text: string): string {
+  /**
+   * Sends a message (queued while offline). `attachments` come from uploadAttachment(), which
+   * needs the server, so a message with files can only be composed while connected; once
+   * uploaded it queues like any other. Returns its client id.
+   */
+  send(text: string, attachments: Attachment[] = []): string {
     const body = text.trim()
-    if (!body) throw new Error('empty message')
+    if (!body && attachments.length === 0) throw new Error('empty message')
+    if (attachments.length > ATTACHMENTS_PER_MESSAGE) throw new Error(`一条消息最多带 ${ATTACHMENTS_PER_MESSAGE} 个附件。`)
     const clientId = randomId()
-    this.outbox.push({ clientId, text: body })
-    this.emit('items', [this.timeline.addPending(clientId, body, Date.now())])
+    const entry: OutboxEntry = attachments.length > 0 ? { clientId, text: body, attachments } : { clientId, text: body }
+    this.outbox.push(entry)
+    this.emit('items', [this.timeline.addPending(clientId, body, Date.now(), attachments)])
     this.scheduleSave()
-    if (this.synced) this.sendFrame({ type: 'user_message', id: clientId, text: body })
+    if (this.synced) this.sendFrame(userMessage(entry))
     return clientId
+  }
+
+  /** Uploads a file to the server; pass the result to send(). */
+  uploadAttachment(data: Uint8Array | ArrayBuffer | Blob, name: string, mimeType: string): Promise<Attachment> {
+    return this.api().uploadAttachment(data, name, mimeType)
+  }
+
+  /** A sent attachment's bytes, e.g. to show an image another device sent. */
+  attachmentData(id: string): Promise<{ data: ArrayBuffer; mimeType: string }> {
+    return this.api().attachment(id)
   }
 
   answer(cardId: string, response: CardResponse): void {
@@ -337,7 +355,7 @@ export class CircleClient extends Emitter<ClientEvents> {
     else if (changed.length > 0) this.emit('items', changed)
     this.synced = true
     // Messages typed while offline (or not yet confirmed): the gateway ignores ids it already has.
-    for (const entry of this.outbox) this.sendFrame({ type: 'user_message', id: entry.clientId, text: entry.text })
+    for (const entry of this.outbox) this.sendFrame(userMessage(entry))
     this.scheduleSave()
   }
 
@@ -448,6 +466,11 @@ export class CircleClient extends Emitter<ClientEvents> {
 
 const cacheKey = (serverId: string) => `history/${serverId}`
 
+function userMessage(entry: OutboxEntry): ClientMessage {
+  const ids = (entry.attachments ?? []).map(a => a.id)
+  return ids.length > 0 ? { type: 'user_message', id: entry.clientId, text: entry.text, attachments: ids } : { type: 'user_message', id: entry.clientId, text: entry.text }
+}
+
 function randomId(): string {
   return globalThis.crypto.randomUUID()
 }
@@ -460,6 +483,8 @@ function errorText(code: string, message: string): string {
       return `agent 现在不可用：${message}`
     case 'bad_response':
       return `回答不完整：${message}`
+    case 'unknown_attachment':
+      return '附件在服务器上找不到了，请重新添加后再发。'
     default:
       return message
   }

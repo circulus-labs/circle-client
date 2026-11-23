@@ -235,3 +235,46 @@ test('timeline folds events idempotently and marks stale cards', () => {
   assert.equal(copy.cursor, 4)
   assert.equal(copy.list().length, 4)
 })
+
+test('attachments: upload, send with a message, see them in the timeline and on another device', async () => {
+  const gw = await startGateway()
+  const agent = await fakeAgent(gw)
+  const platform = memoryPlatform()
+  const client = new CircleClient(platform)
+  const w = watch(client)
+  try {
+    await client.start()
+    await client.pair(gw.http, gw.store.createSetupCode(60_000), 'laptop')
+    await w.phase(idle)
+
+    const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('pixels')])
+    const image = await client.uploadAttachment(new Blob([png], { type: 'image/png' }), '截图.png', 'image/png')
+    const notes = await client.uploadAttachment(new TextEncoder().encode('meeting notes'), 'notes.txt', 'text/plain')
+    assert.deepEqual([image.kind, notes.kind], ['image', 'file'])
+
+    const id = client.send('', [image, notes])
+    const pending = client.items().find(i => i.key === `user:${id}`)
+    assert.deepEqual(pending.attachments.map(a => a.name), ['截图.png', 'notes.txt'])
+    await w.item(i => i.kind === 'assistant')
+    assert.equal(client.items().find(i => i.key === `user:${id}`).pending, undefined)
+    assert.deepEqual(agent.state.blocks[0].map(b => b.type), ['image', 'text'])
+    assert.equal(agent.state.saved[0].name, 'notes.txt')
+
+    const { data, mimeType } = await client.attachmentData(image.id)
+    assert.equal(mimeType, 'image/png')
+    assert.deepEqual(Buffer.from(data), png)
+
+    // Another device sees the attachments in history.
+    const other = new CircleClient(memoryPlatform())
+    await other.pair(gw.http, gw.store.createSetupCode(60_000), 'phone')
+    await until(() => other.items().some(i => i.kind === 'user'))
+    assert.deepEqual(other.items().find(i => i.kind === 'user').attachments.map(a => a.id), [image.id, notes.id])
+    other.stop()
+
+    assert.throws(() => client.send('   '), /empty message/)
+  } finally {
+    client.stop()
+    agent.close()
+    await gw.stop()
+  }
+})

@@ -1,12 +1,13 @@
 // Circle desktop, main process. Runs @circle/client-core (connection, history cache,
 // credential) so the device credential never reaches the page; the renderer only draws
 // what it is sent and turns clicks into calls on the bridge in preload.cjs.
-import { app, BrowserWindow, ipcMain, Notification, powerMonitor, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Notification, powerMonitor, shell } from 'electron'
+import { writeFile } from 'node:fs/promises'
 import { hostname } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import WebSocket from 'ws'
-import { CircleClient, type ApprovalCard, type CardResponse, type TimelineItem } from '@circle/client-core'
+import { CircleClient, type ApprovalCard, type Attachment, type CardResponse, type TimelineItem } from '@circle/client-core'
 import { jsonStore, secretStore } from './storage.js'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -100,6 +101,16 @@ const state = () => ({
   defaults: { address: DEFAULT_ADDRESS, deviceName: defaultDeviceName() },
 })
 
+/** Attachments the page passes back to send(): only the fields core needs, checked. */
+function attachmentList(value: unknown): Attachment[] {
+  if (value === undefined || value === null) return []
+  if (!Array.isArray(value)) throw new Error('attachments must be a list')
+  return value.map(a => {
+    if (typeof a?.id !== 'string' || typeof a?.name !== 'string' || typeof a?.mimeType !== 'string' || typeof a?.size !== 'number') throw new Error('bad attachment')
+    return { id: a.id, name: a.name, mimeType: a.mimeType, size: a.size, kind: a.kind === 'image' ? 'image' : 'file' }
+  })
+}
+
 function defaultDeviceName(): string {
   const host = hostname().replace(/\.local$/, '')
   return host ? `${host}（桌面）` : 'Circle 桌面'
@@ -111,7 +122,24 @@ ipcMain.handle('pair', async (_e, address: string, code: string, name: string) =
   await client.pair(String(address), String(code), String(name))
   return state()
 })
-ipcMain.handle('send', (_e, text: string) => client.send(String(text)))
+ipcMain.handle('send', (_e, text: string, attachments: unknown) => client.send(String(text), attachmentList(attachments)))
+ipcMain.handle('upload', (_e, data: unknown, name: string, type: string) => {
+  if (!(data instanceof ArrayBuffer) && !ArrayBuffer.isView(data)) throw new Error('not a file')
+  const bytes = data instanceof ArrayBuffer ? new Uint8Array(data) : new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+  return client.uploadAttachment(bytes, String(name), String(type ?? ''))
+})
+ipcMain.handle('attachment', async (_e, id: string) => {
+  const { data, mimeType } = await client.attachmentData(String(id))
+  return { data, mimeType }
+})
+ipcMain.handle('save-attachment', async (_e, id: string, name: string) => {
+  const options = { defaultPath: join(app.getPath('downloads'), String(name).replace(/[\\/]/g, '_')) }
+  const picked = window ? await dialog.showSaveDialog(window, options) : await dialog.showSaveDialog(options)
+  if (picked.canceled || !picked.filePath) return false
+  const { data } = await client.attachmentData(String(id))
+  await writeFile(picked.filePath, new Uint8Array(data))
+  return true
+})
 ipcMain.handle('answer', (_e, cardId: string, response: CardResponse) => client.answer(String(cardId), response))
 ipcMain.handle('abort', () => client.abort())
 ipcMain.handle('devices', () => client.devices())

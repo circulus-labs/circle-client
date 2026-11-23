@@ -8,6 +8,7 @@ Electron 写的 Circle 桌面客户端。只和 circle-gateway 说话（客户�
 
 - 首次打开：填服务器地址（会先检查是不是 Circle 服务器）、设置码、设备名，配对后进入对话；"登录 Circle" 是给以后的 Circle 云留的，还不能用
 - 一条持续的对话：发消息、看回复（Markdown）、看工具调用（点开能看参数和输出）、展开模型的思考过程
+- 附件：输入框左边的 + 选文件，或者把文件拖进窗口、在输入框里粘贴（比如截图）。文件一加进来就上传，输入框上方显示缩略图（图片）或文件图标，右上角的 × 移除，上传失败的点一下重试；全部传完才能发送。每个最大 20 MB，一条消息最多 10 个。发出去的消息里，图片点开看大图，文件点一下保存到电脑。PNG / JPEG / WebP / GIF 作为图片交给模型，其他文件存进 agent 的工作区让它自己读（见 circle-docs/architecture.md「附件怎么到 agent」）
 - 卡片：提问卡片（单选点一下就提交，多选、多问题、自由填写、跳过）和审批卡片（显示要批准的命令，拒绝 / 允许这一次；发邮件和存草稿的审批卡片直接显示收件人、抄送、主题和正文；整理和删除邮件的卡片用一句话说清楚动哪几封，比如"移到垃圾箱：「…」"）；任何一台设备回答后，其他设备上的卡片一起关闭
 - 停止：agent 在工作时输入框旁边有停止按钮，网关会重启 dsh，对话不丢
 - 断线：顶部状态显示重连倒计时，可以"立即重连"；断网或 agent 离线时发的消息先排队，连上后按顺序送达；电脑睡醒后自动重连
@@ -68,7 +69,7 @@ docker compose exec gateway circle-gateway setup-code
 | `src/main.ts` | 主进程：运行 core、IPC、系统通知、程序坞角标、睡醒重连；连接器授权页用 `shell.openExternal` 打开（只放行 https） |
 | `src/storage.ts` | core 的存储适配器：配置和历史缓存写 JSON 文件，设备凭证用 `safeStorage` 加密（macOS 上是钥匙串） |
 | `src/preload.cjs` | 页面和主进程之间唯一的桥；凭证和 Node API 不经过它 |
-| `renderer/` | 页面：原生 JS + marked + DOMPurify，`style.css` 和 dev-desktop 共用一套外观，`app.css` 是这里新增的部分 |
+| `renderer/` | 页面：原生 JS + marked + DOMPurify。`style.css` 最初拷自 dev-desktop，现在桌面端改成了"圆"的外观（按钮都是圆形或胶囊形，输入框是四周带投影、浮在页面上的圆角面板），和 dev-desktop 已经分开；`app.css` 是这里新增的部分 |
 
 数据放在 `~/Library/Application Support/Circle`（macOS）：`config.json`（服务器绑定）、`cache/`（每个服务器一份对话缓存和发件箱）、`secrets/`（加密的设备凭证）。
 
@@ -78,4 +79,6 @@ docker compose exec gateway circle-gateway setup-code
 - UI 框架还没定（见 [../README.md](../README.md) 的"待定"），页面暂时用原生 JS 写，方便以后换
 - 没有打包、签名和自动更新，只能从源码运行
 - 只支持连接自部署服务器
+- 附件要连着服务器才能添加（加进来就上传）；传完之后断网，消息照样排队
+- 附件只能一个个文件加，不能直接拖文件夹
 - 权限页只是说明，还不能改（connector 的工具权限在连接器页里改）；连接器授权完成靠轮询，不是推送；在一台设备上改了工具权限，另一台设备要重新打开连接器页才看得到
