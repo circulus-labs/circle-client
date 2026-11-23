@@ -122,16 +122,43 @@ class GlassPlugin: Plugin {
     let args = try invoke.parseArgs(SetTabsArgs.self)
     DispatchQueue.main.async {
       if args.tabs.isEmpty {
-        self.host?.view.removeFromSuperview()
-        self.host = nil
+        self.dismiss()
       } else {
-        self.install()
         self.model.tabs = args.tabs
         self.model.selected = args.selected
+        self.show()
       }
       invoke.resolve()
     }
   }
+
+  /// Slides the bar in (installing it if needed), or back if it was on its way out.
+  private func show() {
+    install()
+    guard let view = host?.view else { return }
+    view.isUserInteractionEnabled = true
+    UIView.animate(withDuration: 0.25, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
+      view.alpha = 1
+      view.transform = .identity
+    }
+  }
+
+  /// Slides the bar out and drops it (a sheet now covers the page, or the page has gone).
+  private func dismiss() {
+    guard let view = host?.view else { return }
+    view.isUserInteractionEnabled = false
+    UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .curveEaseIn]) {
+      view.alpha = 0
+      view.transform = Self.offstage
+    } completion: { [weak self] _ in
+      // A `show` since then wins.
+      guard let self, self.host?.view === view, view.alpha == 0 else { return }
+      view.removeFromSuperview()
+      self.host = nil
+    }
+  }
+
+  private static let offstage = CGAffineTransform(translationX: 0, y: 24)
 
   /// Puts the bar over the webview, floating above the home indicator like the system tab bar.
   private func install() {
@@ -139,6 +166,8 @@ class GlassPlugin: Plugin {
     let container: UIView = webview.superview ?? webview
     let host = UIHostingController(rootView: TabBar(model: model))
     host.view.backgroundColor = .clear
+    host.view.alpha = 0
+    host.view.transform = Self.offstage
     host.view.translatesAutoresizingMaskIntoConstraints = false
     container.addSubview(host.view)
     let safe = container.safeAreaLayoutGuide

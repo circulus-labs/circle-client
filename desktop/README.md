@@ -103,17 +103,17 @@ CI 要能读 circle-gateway（core 依赖它的 `@circle/protocol`）：在 circ
 
 - **和桌面端一样的**：React 界面、`shell.ts`、client-core、HTTP / WebSocket 插件、配置和缓存的 JSON 文件。设备凭证存在 iOS 钥匙串（同一个 `keyring` crate）
 - **Liquid Glass 标签栏是原生的**：`src-tauri/plugins/glass` 是个小 Tauri 插件，用 SwiftUI 的 `glassEffect`（iOS 26；更早的系统退回毛玻璃材质）在 WKWebView 上面画标签栏，所以它能真正折射下面滚过的对话。页面通过 `CircleBridge.nativeTabs` 把面板列表交给它，点了哪个再通过 `select` 事件告诉页面；调用失败时页面照旧显示 CSS 标签栏
-- **页面里的 iOS 适配**（`styles/app.css` 末尾，`body[data-platform='ios']`）：铺满全屏、避开安全区（`viewport-fit=cover`）；顶栏去掉，logo 和连接状态变成浮在内容上的玻璃按钮；输入框是半透明毛玻璃；触屏上隐藏快捷键提示；输入框字号 16px（小于 16px 时 iOS 聚焦会放大页面）。网页里的这些只能是毛玻璃（CSS 做不了折射），只有原生画的部分才是真 Liquid Glass
-- **还没做**：主屏角标和推送（APNs）、设置弹窗改成底部面板、保存附件（iOS 上的保存对话框还没试）、iPad 布局、真机签名（要 Apple Developer 团队，`bundle.iOS.developmentTeam`）
+- **页面里的 iOS 适配**（`styles/app.css` 末尾，`body[data-platform='ios']`）：铺满全屏、避开安全区（`viewport-fit=cover`）；顶栏去掉，logo 和连接状态变成浮在内容上的玻璃按钮；输入框是半透明毛玻璃；触屏上隐藏快捷键提示；输入框字号 16px（小于 16px 时 iOS 聚焦会放大页面）；设置是从底部滑上来的面板，打开弹窗（设置、看图）时原生标签栏会淡出让开。网页里的这些只能是毛玻璃（CSS 做不了折射），只有原生画的部分才是真 Liquid Glass
+- **还没做**：主屏角标和推送（APNs）、下滑关闭设置面板的手势、保存附件（iOS 上的保存对话框还没试）、iPad 布局、真机签名（要 Apple Developer 团队，`bundle.iOS.developmentTeam`）
 
 **运行**：需要 Xcode、Rust 的 iOS target（`rustup target add aarch64-apple-ios aarch64-apple-ios-sim`）、和 Xcode SDK 同版本的 iOS 模拟器（Xcode → Settings → Components，或 `xcodebuild -downloadPlatform iOS`），然后
 
 ```bash
-pnpm tauri ios dev            # 起 Vite，在模拟器里打开，改界面自动刷新
+pnpm tauri ios dev            # 起 Vite，在模拟器里打开，改界面自动刷新；可以带设备名，如 "iPhone 18 Pro"
 pnpm tauri ios build          # 打包（真机要先配签名团队）
 ```
 
-模拟器和 Mac 共用回环地址，所以服务器地址照样填 `http://127.0.0.1:8080`；`CIRCLE_DEBUG_EVAL_PORT` 用 `SIMCTL_CHILD_CIRCLE_DEBUG_EVAL_PORT=9440 xcrun simctl launch <设备> com.circulus.circle` 传进去。
+模拟器和 Mac 共用回环地址，所以服务器地址照样填 `http://127.0.0.1:8080`；`CIRCLE_DEBUG_EVAL_PORT` 要加 `SIMCTL_CHILD_` 前缀才能传进模拟器里的 app，`SIMCTL_CHILD_CIRCLE_DEBUG_EVAL_PORT=9440 pnpm tauri ios dev` 和 `xcrun simctl launch` 都认。
 
 ## 已知限制
 

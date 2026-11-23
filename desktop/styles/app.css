@@ -73,6 +73,12 @@
   background: var(--surface);
   text-align: left;
 }
+/* Phone width: one choice per row, so a title never wraps inside its pill. */
+@media (max-width: 480px) {
+  .choice-row {
+    grid-template-columns: 1fr;
+  }
+}
 .choice.selected {
   border-color: var(--accent);
   box-shadow: 0 0 0 1px var(--accent) inset;
@@ -1175,6 +1181,12 @@ button.ghost.danger:not(:disabled):hover {
     padding-right: 18px;
   }
 }
+/* Phone width: words only, so all the sections fit on one row. */
+@media (max-width: 480px) {
+  .settings-nav .nav-item svg {
+    display: none;
+  }
+}
 
 /* ---------- React root ---------- */
 
@@ -1844,6 +1856,38 @@ body[data-platform='ios'] .jump {
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
   box-shadow: var(--glass-edge), var(--shadow-float);
+}
+
+/* Settings: a sheet that slides up from the bottom over the tab bar, as iOS presents one (the
+   native bar fades out while a modal dialog is open; see useNativeTabs). */
+body[data-platform='ios'] dialog.settings {
+  inset: auto 0 0;
+  width: 100%;
+  height: calc(100dvh - env(safe-area-inset-top) - 12px);
+  margin: 0;
+  padding-bottom: env(safe-area-inset-bottom);
+  border: 0;
+  border-radius: 28px 28px 0 0;
+  animation: sheet-up 0.34s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+body[data-platform='ios'] dialog.settings::backdrop {
+  animation: fade-in 0.34s ease-out;
+}
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  body[data-platform='ios'] dialog.settings,
+  body[data-platform='ios'] dialog.settings::backdrop {
+    animation: none;
+  }
 }
 
 /* The native tab bar (any width): 62pt tall, its bottom 8pt into the home-indicator inset. */

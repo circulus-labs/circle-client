@@ -8,9 +8,26 @@ import { api } from '../bridge'
 import { Logo, PanelIcons } from '../icons'
 import { SETTINGS_TAB, type Panel, type PanelId } from '../panels'
 
-/** Mirrors the switcher into the platform's tab bar; true while that bar is showing. */
+/** True while a modal <dialog> (settings, the image viewer) covers the page. */
+function useModalOpen(enabled: boolean): boolean {
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    if (!enabled) return
+    const observer = new MutationObserver(() => setOpen(document.querySelector('dialog[open]') !== null))
+    observer.observe(document.body, { subtree: true, childList: true, attributeFilter: ['open'] })
+    return () => observer.disconnect()
+  }, [enabled])
+  return open
+}
+
+/**
+ * Mirrors the switcher into the platform's tab bar; true while that bar is in use. The native
+ * bar sits above the whole page, so it steps aside while a modal dialog is open, the way an iOS
+ * sheet covers the tab bar.
+ */
 function useNativeTabs(panels: Panel[], active: PanelId, badges: Partial<Record<PanelId, number>>, onSelect: (id: PanelId) => void, onSettings: () => void): boolean {
   const [shown, setShown] = useState(false)
+  const modal = useModalOpen(api.nativeTabs !== undefined)
   const handlers = useRef({ onSelect, onSettings })
   handlers.current = { onSelect, onSettings }
 
@@ -30,11 +47,11 @@ function useNativeTabs(panels: Panel[], active: PanelId, badges: Partial<Record<
     if (!tabs) return
     const counts = badgeKey.split(',').map(Number)
     const items = [...panels.map((p, i) => ({ id: p.id, label: p.label, symbol: p.symbol, badge: counts[i] || undefined })), { ...SETTINGS_TAB, action: true }]
-    tabs.set(items, active).then(
+    tabs.set(modal ? [] : items, active).then(
       () => setShown(true),
       () => setShown(false),
     )
-  }, [panels, active, badgeKey])
+  }, [panels, active, badgeKey, modal])
 
   useEffect(() => {
     document.body.toggleAttribute('data-native-tabs', shown)
