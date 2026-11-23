@@ -1173,3 +1173,13 @@ button.ghost.danger:not(:disabled):hover {
     padding-right: 18px;
   }
 }
+
+/* ---------- React root ---------- */
+
+/* The page renders into #root; it takes over body's column layout. */
+#root {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}

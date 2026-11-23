@@ -57,7 +57,7 @@ pnpm exec electron-builder --mac dmg --arm64 --publish never   # 只打一种
 | Windows | `Circle-<版本>-win-x64.exe`（NSIS，可选安装位置） | 没签 |
 | Linux | `Circle-<版本>-linux-x86_64.AppImage` | — |
 
-安装包里只有 `dist/main.js`、`src/preload.cjs`、`renderer/` 和 `package.json`，没有 `node_modules`。图标在 `build/icon.png`（1024×1024，electron-builder 自动转成各平台格式）。
+安装包里只有 `dist/main.js`、`dist/renderer/`、`src/preload.cjs` 和 `package.json`，没有 `node_modules`。图标在 `build/icon.png`（1024×1024，electron-builder 自动转成各平台格式）。
 
 **自动发布**：`.github/workflows/release-desktop.yml`。每次 main 上有 `desktop/`、`core/` 或这个文件的改动（也就是 dev 合并进 main 时），在 macOS、Windows、Linux 三台 runner 上打包，然后建一个 GitHub Release，tag 是 `desktop-v<主版本.次版本>.<运行序号>`（主次版本取自 `package.json`，比如 `desktop-v0.1.7`），说明里自动列出上次发布以来合并的 PR。也可以在 Actions 页面手动运行。
 
@@ -85,25 +85,29 @@ docker compose exec gateway circle-gateway setup-code
 | `CIRCLE_GATEWAY=http://…` | 首次连接时预填的服务器地址 |
 | `CIRCLE_DEBUG_PORT=9339` | 打开 Chrome DevTools 远程调试端口，方便自动化测试 |
 
-改了 `renderer/` 下的文件，在窗口里按 Cmd+Shift+R 强制刷新即可（普通的 Cmd+R 可能还用缓存里的旧 CSS）；改了 `src/` 要重新 `pnpm start`。`pnpm test` 只做类型检查，行为测试在 core 里（`cd ../core && pnpm test`，用假 agent，不花 token）。
+改页面时另开一个终端跑 `pnpm watch`（Vite 改一次构建一次），在窗口里按 Cmd+R 刷新；改了 `src/` 要重新 `pnpm start`。`pnpm test` 只做类型检查（主进程和页面各一份 tsconfig），行为测试在 core 里（`cd ../core && pnpm test`，用假 agent，不花 token）。
 
 ### 结构
 
 | 路径 | 内容 |
 |---|---|
-| `scripts/build.mjs` | 构建：esbuild 把主进程连同 core、protocol、ws 打成 `dist/main.js`，把 marked 和 DOMPurify 拷到 `renderer/vendor/` |
+| `scripts/build.mjs` | 构建：esbuild 把主进程连同 core、protocol、ws 打成 `dist/main.js`，Vite 把页面打成 `dist/renderer/` |
 | `build/icon.png` | 应用图标 |
 | `src/main.ts` | 主进程：运行 core、IPC、系统通知、程序坞角标、睡醒重连；连接器授权页用 `shell.openExternal` 打开（只放行 https） |
 | `src/storage.ts` | core 的存储适配器：配置和历史缓存写 JSON 文件，设备凭证用 `safeStorage` 加密（macOS 上是钥匙串） |
 | `src/preload.cjs` | 页面和主进程之间唯一的桥；凭证和 Node API 不经过它 |
-| `renderer/` | 页面：原生 JS + marked + DOMPurify。`style.css` 最初拷自 dev-desktop，现在桌面端改成了"圆"的外观（按钮都是圆形或胶囊形，输入框是四周带投影、浮在页面上的圆角面板），和 dev-desktop 已经分开；`app.css` 是这里新增的部分 |
+| `renderer/src/bridge.ts` | 页面和外壳之间的接口 `CircleBridge`（Electron 由 preload 提供 `window.circle`）和类型。换外壳只改这一层 |
+| `renderer/src/App.tsx` | 根组件：同步外壳推来的状态（连接、绑定、对话），选择欢迎页或对话页 |
+| `renderer/src/components/` | 对话页：`TopBar`（状态和重连倒计时）、`Conversation`（贴底滚动）、`items`（消息、工具、卡片、提示）、`Composer`（输入框和附件）、`Welcome`（首次配对） |
+| `renderer/src/settings/` | 设置：通用、连接器（列表、详情、授权轮询）、权限、设备 |
+| `renderer/src/attachments.tsx`、`format.ts`、`toasts.tsx`、`icons.tsx` | 附件缩略图缓存和看大图、文本格式化、提示、图标 |
+| `renderer/styles/` | 样式，类名和 React 之前一样。`style.css` 最初拷自 dev-desktop，现在是"圆"的外观（圆形 / 胶囊按钮、悬浮的输入框），和 dev-desktop 已经分开 |
 
 数据放在 `~/Library/Application Support/Circle`（macOS）：`config.json`（服务器绑定）、`cache/`（每个服务器一份对话缓存和发件箱）、`secrets/`（加密的设备凭证）。
 
 ## 已知限制
 
 - 回复不是逐字出来的，而是一步一整段：dsh 的 SDK 协议没有逐 token 的流
-- UI 框架还没定（见 [../README.md](../README.md) 的"待定"），页面暂时用原生 JS 写，方便以后换
 - 安装包没有签名，第一次打开要手动放行（见「打包和发布」）；没有自动更新，新版本要去 Releases 下载
 - 在 macOS 上本地打包时，如果装了 conda（miniforge），它带的 `codesign` 会排在系统的前面导致签名失败，用 `PATH=/usr/bin:$PATH pnpm dist`
 - 只支持连接自部署服务器
