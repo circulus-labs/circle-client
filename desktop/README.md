@@ -40,7 +40,32 @@ cd ../circle-client/core && pnpm install && pnpm build
 cd ../desktop && pnpm install && pnpm start
 ```
 
-`pnpm start` 会先编译主进程再打开窗口。
+`pnpm start` 会先构建（`scripts/build.mjs`：打包主进程、拷贝页面用的库）再打开窗口。
+
+## 打包和发布
+
+本地打安装包（产物在 `release/`）：
+
+```bash
+pnpm dist                          # 当前系统的全部目标
+pnpm exec electron-builder --mac dmg --arm64 --publish never   # 只打一种
+```
+
+| 系统 | 产物 | 签名 |
+|---|---|---|
+| macOS | `Circle-<版本>-mac-arm64.dmg`、`-mac-x64.dmg` | ad-hoc，没有公证 |
+| Windows | `Circle-<版本>-win-x64.exe`（NSIS，可选安装位置） | 没签 |
+| Linux | `Circle-<版本>-linux-x86_64.AppImage` | — |
+
+安装包里只有 `dist/main.js`、`src/preload.cjs`、`renderer/` 和 `package.json`，没有 `node_modules`。图标在 `build/icon.png`（1024×1024，electron-builder 自动转成各平台格式）。
+
+**自动发布**：`.github/workflows/release-desktop.yml`。每次 main 上有 `desktop/`、`core/` 或这个文件的改动（也就是 dev 合并进 main 时），在 macOS、Windows、Linux 三台 runner 上打包，然后建一个 GitHub Release，tag 是 `desktop-v<主版本.次版本>.<运行序号>`（主次版本取自 `package.json`，比如 `desktop-v0.1.7`），说明里自动列出上次发布以来合并的 PR。也可以在 Actions 页面手动运行。
+
+CI 要能读 circle-gateway（core 依赖它的 `@circle/protocol`）：在 circle-client 的 Settings → Secrets and variables → Actions 里加 `CIRCLE_GATEWAY_READ_TOKEN`，值是一个只对 `circulus-labs/circle-gateway` 有 Contents 只读权限的 fine-grained token。
+
+**第一次打开没签名的安装包**：
+- macOS：打开时提示无法验证开发者，到「系统设置 → 隐私与安全性」里点「仍要打开」；如果提示"已损坏"，运行 `xattr -cr /Applications/Circle.app`
+- Windows：SmartScreen 提示时点「更多信息 → 仍要运行」
 
 ### 首次连接
 
@@ -66,6 +91,8 @@ docker compose exec gateway circle-gateway setup-code
 
 | 路径 | 内容 |
 |---|---|
+| `scripts/build.mjs` | 构建：esbuild 把主进程连同 core、protocol、ws 打成 `dist/main.js`，把 marked 和 DOMPurify 拷到 `renderer/vendor/` |
+| `build/icon.png` | 应用图标 |
 | `src/main.ts` | 主进程：运行 core、IPC、系统通知、程序坞角标、睡醒重连；连接器授权页用 `shell.openExternal` 打开（只放行 https） |
 | `src/storage.ts` | core 的存储适配器：配置和历史缓存写 JSON 文件，设备凭证用 `safeStorage` 加密（macOS 上是钥匙串） |
 | `src/preload.cjs` | 页面和主进程之间唯一的桥；凭证和 Node API 不经过它 |
@@ -77,7 +104,8 @@ docker compose exec gateway circle-gateway setup-code
 
 - 回复不是逐字出来的，而是一步一整段：dsh 的 SDK 协议没有逐 token 的流
 - UI 框架还没定（见 [../README.md](../README.md) 的"待定"），页面暂时用原生 JS 写，方便以后换
-- 没有打包、签名和自动更新，只能从源码运行
+- 安装包没有签名，第一次打开要手动放行（见「打包和发布」）；没有自动更新，新版本要去 Releases 下载
+- 在 macOS 上本地打包时，如果装了 conda（miniforge），它带的 `codesign` 会排在系统的前面导致签名失败，用 `PATH=/usr/bin:$PATH pnpm dist`
 - 只支持连接自部署服务器
 - 附件要连着服务器才能添加（加进来就上传）；传完之后断网，消息照样排队
 - 附件只能一个个文件加，不能直接拖文件夹
