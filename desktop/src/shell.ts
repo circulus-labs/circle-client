@@ -98,10 +98,13 @@ export async function createShell(): Promise<CircleBridge> {
     binding: client.binding,
     items: client.items(),
     defaults: { address: info.defaultAddress, deviceName: info.defaultDeviceName },
+    features: client.features(),
+    reminders: client.reminders(),
   })
 
   // ---- attention: system notifications while the window is in the background, dock badge
   let mayNotify: boolean | undefined
+  const agentAnswers = () => client.status.phase === 'connected' && (client.status.agent.state === 'idle' || client.status.agent.state === 'running')
   const notify = async (items: TimelineItem[]) => {
     if (document.hasFocus()) return
     mayNotify ??= (await isPermissionGranted()) || (await requestPermission()) === 'granted'
@@ -112,6 +115,9 @@ export async function createShell(): Promise<CircleBridge> {
         body = item.card.kind === 'approval' ? `需要你批准：${approvalSubject(item.card.toolName, item.card.args)}` : (item.card.questions[0]?.question ?? '需要你选择')
       } else if (item.kind === 'assistant' && Date.now() - item.time < 10_000) {
         body = item.text.slice(0, 140)
+      } else if (item.kind === 'reminder' && Date.now() - item.time < 60_000 && !agentAnswers()) {
+        // Normally the agent's own message about it is the notification; with the agent away, say it ourselves.
+        body = `提醒：${item.reminder.title}`
       }
       if (body) sendNotification({ title: 'Circle', body })
     }
@@ -167,6 +173,9 @@ export async function createShell(): Promise<CircleBridge> {
       return started
     },
     disconnect: id => client.disconnectConnector(id),
+    createReminder: input => client.createReminder(input),
+    updateReminder: (id, patch) => client.updateReminder(id, patch),
+    deleteReminder: id => client.deleteReminder(id),
     setToolPolicy: (id, tool, policy) => client.setToolPolicy(id, tool, policy),
     signOut: async () => {
       await client.signOut()
@@ -178,6 +187,8 @@ export async function createShell(): Promise<CircleBridge> {
     onReset: callback => client.on('reset', callback),
     onToast: callback => client.on('toast', callback),
     onBinding: callback => client.on('binding', callback),
+    onFeatures: callback => client.on('features', callback),
+    onReminders: callback => client.on('reminders', callback),
   }
 }
 

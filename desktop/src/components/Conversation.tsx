@@ -57,7 +57,7 @@ export function Conversation({ items, ctx, running, follow, dock }: { items: Tim
   const visible = items.filter(item => !(item.kind === 'tool' && item.name === 'ask_user_question'))
   return (
     <div className="chat">
-      <main id="scroller" ref={scroller} onScroll={onScroll} style={{ paddingBottom: dockHeight + 16 }}>
+      <main id="scroller" ref={scroller} onScroll={onScroll} style={{ paddingBottom: `calc(${dockHeight + 16}px + var(--tabbar-space, 0px))` }}>
         <div className="conversation" id="conversation">
           {visible.length === 0 && (
             <div className="empty" id="empty">

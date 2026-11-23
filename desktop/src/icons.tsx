@@ -142,3 +142,57 @@ export const Logo = ({ className = 'logo' }: { className?: string }) => (
     <path className="mark-light" d="M89.23 35.72 A38 38 0 1 0 35.72 89.23 A38 38 0 0 1 89.23 35.72 Z" />
   </svg>
 )
+
+/** Sidebar and reminder icons: 24-unit strokes in currentColor (styled by .stroke-icon). */
+export const PanelIcons = {
+  chat: (
+    <svg viewBox="0 0 24 24" className="stroke-icon" aria-hidden="true">
+      <path d="M12 3.5c4.97 0 9 3.36 9 7.5s-4.03 7.5-9 7.5c-.98 0-1.92-.13-2.8-.37L4.5 20l1.06-3.7C4.07 14.97 3 13.08 3 11c0-4.14 4.03-7.5 9-7.5Z" />
+    </svg>
+  ),
+  reminders: (
+    <svg viewBox="0 0 24 24" className="stroke-icon" aria-hidden="true">
+      <rect x="3.5" y="3.5" width="17" height="17" rx="4" />
+      <path d="m8 12.2 2.7 2.7L16 9.4" />
+    </svg>
+  ),
+  settings: (
+    <svg viewBox="0 0 24 24" className="stroke-icon" aria-hidden="true">
+      <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
+      <circle cx="16" cy="7" r="2" />
+      <circle cx="10" cy="17" r="2" />
+    </svg>
+  ),
+}
+
+export const CheckIcon = () => (
+  <svg viewBox="0 0 24 24" className="stroke-icon" width="14" height="14" aria-hidden="true">
+    <path d="m6 12.5 4 4 8-9" />
+  </svg>
+)
+
+export const ClockIcon = () => (
+  <svg viewBox="0 0 24 24" className="stroke-icon" width="14" height="14" aria-hidden="true">
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M12 7.5V12l3 2" />
+  </svg>
+)
+
+export const CalendarIcon = () => (
+  <svg viewBox="0 0 24 24" className="stroke-icon" width="14" height="14" aria-hidden="true">
+    <rect x="3.5" y="5" width="17" height="15.5" rx="3" />
+    <path d="M3.5 10h17M8 3v4M16 3v4" />
+  </svg>
+)
+
+export const TrashIcon = () => (
+  <svg viewBox="0 0 24 24" className="stroke-icon" width="16" height="16" aria-hidden="true">
+    <path d="M4.5 7h15M10 4h4M6.5 7l1 12.5A1.5 1.5 0 0 0 9 21h6a1.5 1.5 0 0 0 1.5-1.5l1-12.5M10 11v6M14 11v6" />
+  </svg>
+)
+
+export const ChevronIcon = ({ open }: { open: boolean }) => (
+  <svg viewBox="0 0 24 24" className="stroke-icon chevron" data-open={open} width="14" height="14" aria-hidden="true">
+    <path d="m9 6 6 6-6 6" />
+  </svg>
+)

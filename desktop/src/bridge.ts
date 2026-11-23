@@ -9,18 +9,24 @@ import type {
   ConnectorInfo,
   ConnectResponse,
   DeviceInfo,
+  Feature,
   InfoResponse,
+  Reminder,
+  ReminderInput,
   TimelineItem,
   ToolPolicy,
 } from '@circle/client-core'
 
-export type { Attachment, Binding, CardResponse, ConnectionStatus, ConnectorInfo, DeviceInfo, InfoResponse, TimelineItem, ToolPolicy }
+export type { Attachment, Binding, CardResponse, ConnectionStatus, ConnectorInfo, DeviceInfo, Feature, InfoResponse, Reminder, ReminderInput, TimelineItem, ToolPolicy }
 
 export interface AppState {
   status: ConnectionStatus
   binding: Binding | null
   items: TimelineItem[]
   defaults: { address: string; deviceName: string }
+  /** The server's optional features (they pick the sidebar's panels). */
+  features: Feature[]
+  reminders: Reminder[]
 }
 
 export interface Toast {
@@ -47,6 +53,9 @@ export interface CircleBridge {
   connect(id: string): Promise<ConnectResponse>
   disconnect(id: string): Promise<void>
   setToolPolicy(id: string, tool: string, policy: ToolPolicy): Promise<ConnectorInfo>
+  createReminder(input: ReminderInput): Promise<Reminder>
+  updateReminder(id: string, patch: ReminderInput): Promise<Reminder>
+  deleteReminder(id: string): Promise<void>
   signOut(): Promise<AppState>
   reconnect(): Promise<void>
   onStatus(callback: (status: ConnectionStatus) => void): Unsubscribe
@@ -54,6 +63,8 @@ export interface CircleBridge {
   onReset(callback: (items: TimelineItem[]) => void): Unsubscribe
   onToast(callback: (toast: Toast) => void): Unsubscribe
   onBinding(callback: (binding: Binding | null) => void): Unsubscribe
+  onFeatures(callback: (features: Feature[]) => void): Unsubscribe
+  onReminders(callback: (reminders: Reminder[]) => void): Unsubscribe
 }
 
 /** Set once at startup by installBridge(), before the UI renders. */

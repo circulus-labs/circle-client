@@ -1,5 +1,5 @@
 export { ApiError, GatewayApi, NotAGatewayError } from './api.js'
-export { CircleClient, type ClientEvents, type ConnectionStatus } from './client.js'
+export { applyPatch, CircleClient, type ClientEvents, type ConnectionStatus } from './client.js'
 export { CONFIG_KEY, CREDENTIAL_KEY, isInsecureRemote, migrateConfig, normalizeBaseUrl, type Binding, type ClientConfig } from './config.js'
 export { Emitter, type CacheStore, type KeyValueStore, type Platform, type SecretStore, type SocketFactory } from './platform.js'
 export { Timeline, type TimelineItem, type TimelineSnapshot } from './timeline.js'

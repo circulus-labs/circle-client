@@ -41,6 +41,10 @@ const TOOL_LABELS: Record<string, string> = {
   gmail_draft: '写草稿',
   gmail_label: '整理邮件',
   gmail_trash: '删除邮件',
+  reminders_list: '查看日程',
+  reminders_add: '添加提醒',
+  reminders_update: '修改提醒',
+  reminders_delete: '删除提醒',
 }
 export const toolLabel = (name: string): string => TOOL_LABELS[name] ?? name
 
@@ -53,6 +57,9 @@ export const toolSummary = (name: string, args: Args): string => {
   if (name === 'gmail_read') return args.whole_thread ? '整个会话' : ''
   if (EMAIL_TOOLS.has(name)) return [(args.to ?? []).length ? `给 ${args.to.join('、')}` : '', args.subject ?? ''].filter(Boolean).join('：')
   if (name === 'gmail_label' || name === 'gmail_trash') return count(args.message_ids)
+  if (name === 'reminders_add' && Array.isArray(args.items)) return args.items.map((i: Args) => i?.title).filter(Boolean).join('、')
+  if (name === 'reminders_update') return [args.title, args.completed === true ? '标为完成' : args.completed === false ? '标为未完成' : '', args.due !== undefined ? '改时间' : ''].filter(Boolean).join('，')
+  if (name === 'reminders_delete') return Array.isArray(args.ids) ? `${args.ids.length} 条` : ''
   return args.description ?? args.path ?? args.file_path ?? args.query ?? args.url ?? ''
 }
 
@@ -100,3 +107,58 @@ export const splitName = (name: string): { stem: string; ext: string } => {
 
 const PLATFORMS: Record<string, string> = { macos: 'macOS', darwin: 'macOS', windows: 'Windows', win32: 'Windows', linux: 'Linux', ios: 'iOS', android: 'Android', cli: '终端' }
 export const platformLabel = (platform: string | undefined): string => (platform ? (PLATFORMS[platform] ?? platform) : '')
+
+// ---------- reminders
+
+const pad = (n: number) => String(n).padStart(2, '0')
+const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
+
+/** A local calendar day as YYYY-MM-DD. */
+export const dayKey = (d: Date): string => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+export const clockOf = (d: Date): string => `${pad(d.getHours())}:${pad(d.getMinutes())}`
+
+/** Whole days from today to `day` (YYYY-MM-DD), in local time. */
+export function daysFromToday(day: string, now = new Date()): number {
+  const [y, m, d] = day.split('-').map(Number)
+  const target = new Date(y!, m! - 1, d!)
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  return Math.round((target.getTime() - today.getTime()) / 86_400_000)
+}
+
+/** 今天 / 明天 / 昨天 / 周三 (this week) / 11月25日 / 2027年1月3日. */
+export function dayLabel(day: string, now = new Date()): string {
+  const diff = daysFromToday(day, now)
+  if (diff === 0) return '今天'
+  if (diff === 1) return '明天'
+  if (diff === -1) return '昨天'
+  const [y, m, d] = day.split('-').map(Number)
+  const date = new Date(y!, m! - 1, d!)
+  if (diff > 1 && diff < 7) return WEEKDAYS[date.getDay()]!
+  return y === now.getFullYear() ? `${m}月${d}日` : `${y}年${m}月${d}日`
+}
+
+/** How a reminder's due shows: "今天 14:00", "明天", "11月25日 周三 09:30". Empty when undated. */
+export function dueLabel(reminder: { dueDate?: string; dueAt?: number }, now = new Date()): string {
+  if (reminder.dueAt !== undefined) {
+    const at = new Date(reminder.dueAt)
+    const day = dayKey(at)
+    const label = dayLabel(day, now)
+    const withWeekday = /月/.test(label) ? `${label} ${WEEKDAYS[at.getDay()]}` : label
+    return `${withWeekday} ${clockOf(at)}`
+  }
+  if (reminder.dueDate) {
+    const label = dayLabel(reminder.dueDate, now)
+    if (!/月/.test(label)) return label
+    const [y, m, d] = reminder.dueDate.split('-').map(Number)
+    return `${label} ${WEEKDAYS[new Date(y!, m! - 1, d!).getDay()]}`
+  }
+  return ''
+}
+
+/** Past due: a time that has passed, or a day before today. */
+export function isOverdue(reminder: { dueDate?: string; dueAt?: number; completed: boolean }, now = new Date()): boolean {
+  if (reminder.completed) return false
+  if (reminder.dueAt !== undefined) return reminder.dueAt < now.getTime()
+  if (reminder.dueDate) return daysFromToday(reminder.dueDate, now) < 0
+  return false
+}
