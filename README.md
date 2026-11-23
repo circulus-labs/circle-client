@@ -48,6 +48,6 @@ circle-client/desktop       circle-desktop        Tauri 应用
 
 ## 待定
 
-- 移动端的界面适配：桌面端和以后的手机端共用 Tauri 外壳和 React 界面，窄屏布局、触控、推送通知待做
+- 移动端：iOS 版已经能在模拟器里跑（同一个 Tauri 工程，原生 Liquid Glass 标签栏，见 [desktop/README.md](desktop/README.md#ios)）；推送通知、iPad 布局、真机签名和 Android 待做
 - Web 版：再写一个 `CircleBridge` 的浏览器实现即可复用界面，但浏览器里凭证只能放在页面或 cookie 里，方案待定
 - 安装包签名：macOS 要 Apple Developer 账号（签名 + 公证），Windows 要代码签名证书；现在发布的安装包都没签

@@ -36,8 +36,28 @@ export interface Toast {
 
 type Unsubscribe = () => void
 
+/** A tab in the platform's own tab bar (iOS: a native Liquid Glass bar over the page). */
+export interface NativeTab {
+  id: string
+  label: string
+  /** SF Symbol name. */
+  symbol: string
+  badge?: number
+  /** Fires `select` without becoming the selected tab (e.g. settings, which opens a dialog). */
+  action?: boolean
+}
+
+/** The platform draws the panel switcher itself; the page hides its CSS bar while this works. */
+export interface NativeTabs {
+  /** An empty list removes the bar. Rejects if the platform cannot show it. */
+  set(tabs: NativeTab[], selected: string): Promise<void>
+  onSelect(callback: (id: string) => void): Unsubscribe
+}
+
 export interface CircleBridge {
   platform: string
+  /** Present where the platform has a native tab bar (iOS). */
+  nativeTabs?: NativeTabs
   state(): Promise<AppState>
   probe(address: string): Promise<{ baseUrl: string; info: InfoResponse; insecure: boolean }>
   pair(address: string, code: string, name: string): Promise<AppState>

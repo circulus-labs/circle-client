@@ -1,9 +1,47 @@
 // The panel switcher. Wide windows: a narrow rail on the left (logo, one round button per panel,
 // settings at the bottom), like Muse. Narrow windows and phones: a floating glass bar at the
 // bottom with icon and label, in the spirit of iOS's tab bar; CSS picks the form (see
-// .sidebar in app.css), the markup is the same.
+// .sidebar in app.css), the markup is the same. Where the platform has its own tab bar (iOS: a
+// native Liquid Glass bar), the same tabs go there instead and the CSS bar hides.
+import { useEffect, useRef, useState } from 'react'
+import { api } from '../bridge'
 import { Logo, PanelIcons } from '../icons'
-import type { Panel, PanelId } from '../panels'
+import { SETTINGS_TAB, type Panel, type PanelId } from '../panels'
+
+/** Mirrors the switcher into the platform's tab bar; true while that bar is showing. */
+function useNativeTabs(panels: Panel[], active: PanelId, badges: Partial<Record<PanelId, number>>, onSelect: (id: PanelId) => void, onSettings: () => void): boolean {
+  const [shown, setShown] = useState(false)
+  const handlers = useRef({ onSelect, onSettings })
+  handlers.current = { onSelect, onSettings }
+
+  useEffect(() => {
+    const tabs = api.nativeTabs
+    if (!tabs) return
+    const off = tabs.onSelect(id => (id === SETTINGS_TAB.id ? handlers.current.onSettings() : handlers.current.onSelect(id as PanelId)))
+    return () => {
+      off()
+      void tabs.set([], '').catch(() => {})
+    }
+  }, [])
+
+  const badgeKey = panels.map(p => badges[p.id] ?? 0).join(',')
+  useEffect(() => {
+    const tabs = api.nativeTabs
+    if (!tabs) return
+    const counts = badgeKey.split(',').map(Number)
+    const items = [...panels.map((p, i) => ({ id: p.id, label: p.label, symbol: p.symbol, badge: counts[i] || undefined })), { ...SETTINGS_TAB, action: true }]
+    tabs.set(items, active).then(
+      () => setShown(true),
+      () => setShown(false),
+    )
+  }, [panels, active, badgeKey])
+
+  useEffect(() => {
+    document.body.toggleAttribute('data-native-tabs', shown)
+    return () => document.body.removeAttribute('data-native-tabs')
+  }, [shown])
+  return shown
+}
 
 export function Sidebar({
   panels,
@@ -19,8 +57,9 @@ export function Sidebar({
   onSelect: (id: PanelId) => void
   onSettings: () => void
 }) {
+  const native = useNativeTabs(panels, active, badges, onSelect, onSettings)
   return (
-    <nav className="sidebar" aria-label="面板">
+    <nav className="sidebar" aria-label="面板" hidden={native}>
       <div className="sidebar-logo" data-tauri-drag-region>
         <Logo />
       </div>

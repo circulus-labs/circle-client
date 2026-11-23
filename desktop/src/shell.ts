@@ -6,12 +6,12 @@
 //
 // Another shell (a browser build, mobile) implements the same CircleBridge.
 import { CircleClient, type Platform, type TimelineItem } from '@circle/client-core'
-import { invoke } from '@tauri-apps/api/core'
+import { addPluginListener, invoke } from '@tauri-apps/api/core'
 import { fetch as nativeFetch } from '@tauri-apps/plugin-http'
 import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import NativeSocket, { type Message } from '@tauri-apps/plugin-websocket'
-import type { AppState, CircleBridge } from './bridge'
+import type { AppState, CircleBridge, NativeTabs } from './bridge'
 
 interface AppInfo {
   platform: string
@@ -105,8 +105,12 @@ export async function createShell(): Promise<CircleBridge> {
   // ---- attention: system notifications while the window is in the background, dock badge
   let mayNotify: boolean | undefined
   const agentAnswers = () => client.status.phase === 'connected' && (client.status.agent.state === 'idle' || client.status.agent.state === 'running')
+  // On a phone the app is either on screen or not; WKWebView reports no focus until the first
+  // tap, which would ask for notification permission right at launch.
+  const mobile = info.platform === 'ios' || info.platform === 'android'
+  const inForeground = () => document.visibilityState === 'visible' && (mobile || document.hasFocus())
   const notify = async (items: TimelineItem[]) => {
-    if (document.hasFocus()) return
+    if (inForeground()) return
     mayNotify ??= (await isPermissionGranted()) || (await requestPermission()) === 'granted'
     if (!mayNotify) return
     for (const item of items) {
@@ -147,6 +151,7 @@ export async function createShell(): Promise<CircleBridge> {
 
   return {
     platform: info.platform,
+    nativeTabs: info.platform === 'ios' ? glassTabs() : undefined,
     state: async () => state(),
     probe: address => client.probe(address),
     pair: async (address, code, name) => {
@@ -201,4 +206,15 @@ function approvalSubject(toolName: string, args: string | undefined): string {
     // arguments that are not JSON: fall back to the tool name
   }
   return toolName
+}
+
+/** iOS: the Liquid Glass tab bar drawn by the native `glass` plugin (src-tauri/plugins/glass). */
+function glassTabs(): NativeTabs {
+  return {
+    set: (tabs, selected) => invoke('plugin:glass|set_tabs', { tabs, selected }),
+    onSelect: callback => {
+      const listener = addPluginListener<{ id: string }>('glass', 'select', event => callback(event.id))
+      return () => void listener.then(l => l.unregister()).catch(() => {})
+    },
+  }
 }

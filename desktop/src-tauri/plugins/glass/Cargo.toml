@@ -1,0 +1,14 @@
+[package]
+name = "tauri-plugin-glass"
+version = "0.1.0"
+description = "Circle's native iOS chrome: a system Liquid Glass tab bar over the webview"
+authors = ["Circulus Labs"]
+edition = "2021"
+publish = false
+links = "tauri-plugin-glass"
+
+[dependencies]
+tauri = { version = "2" }
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }

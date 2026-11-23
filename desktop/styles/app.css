@@ -1716,3 +1716,140 @@ body[data-platform='macos'] .app .topbar {
 .row.reminder-due strong {
   font-weight: 600;
 }
+
+/* ---------- touch screens ---------- */
+
+@media (hover: none) and (pointer: coarse) {
+  /* Keyboard shortcuts mean nothing here; without that strip the dock needs no solid band. */
+  .hint {
+    display: none;
+  }
+  .dock {
+    background: none;
+  }
+  /* iOS zooms the page into any field under 16px when it gets focus. */
+  input,
+  textarea,
+  select,
+  .composer textarea {
+    font-size: 16px;
+  }
+}
+
+/* ---------- iOS ---------- */
+
+/* Edge to edge (viewport-fit=cover): the page runs under the status bar and the home indicator.
+   As in iOS 26 there is no top bar, only glass controls floating over the content (logo, the
+   connection status); the panel switcher is the native Liquid Glass tab bar (src-tauri/plugins/
+   glass), and the composer a glass field just above it. CSS cannot refract, so these pieces are
+   frosted glass: translucent fill, background blur, a bright hairline on the top edge. */
+body[data-platform='ios'] {
+  --top-space: calc(env(safe-area-inset-top, 0px) + 58px);
+  --glass-fill: color-mix(in srgb, var(--surface) 62%, transparent);
+  --glass-blur: blur(24px) saturate(180%);
+  --glass-edge: inset 0 0.5px 0 rgb(255 255 255 / 0.7), inset 0 0 0 0.5px rgb(0 0 0 / 0.04);
+  -webkit-tap-highlight-color: transparent;
+}
+@media (prefers-color-scheme: dark) {
+  body[data-platform='ios'] {
+    --glass-fill: color-mix(in srgb, #3a3a3f 58%, transparent);
+    --glass-edge: inset 0 0.5px 0 rgb(255 255 255 / 0.2), inset 0 0 0 0.5px rgb(255 255 255 / 0.07);
+  }
+}
+body[data-platform='ios'] button,
+body[data-platform='ios'] .topbar,
+body[data-platform='ios'] .sidebar {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Before pairing the top bar stays in the flow, below the status bar. */
+body[data-platform='ios'] .topbar {
+  padding-top: calc(env(safe-area-inset-top, 0px) + 8px);
+  border-bottom: none;
+}
+body[data-platform='ios'] .welcome {
+  padding-bottom: calc(48px + env(safe-area-inset-bottom, 0px));
+}
+
+/* Paired: the top bar floats over the content, which scrolls under a short fade. */
+body[data-platform='ios'] .app .topbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 6;
+  min-height: 0;
+  padding: calc(env(safe-area-inset-top, 0px) + 6px) 16px 16px;
+  background: linear-gradient(to bottom, var(--bg), color-mix(in srgb, var(--bg) 80%, transparent) 60%, transparent);
+  pointer-events: none;
+}
+body[data-platform='ios'] .app .topbar > * {
+  pointer-events: auto;
+}
+body[data-platform='ios'] .app .topbar .brand,
+body[data-platform='ios'] .app .topbar .status {
+  height: 44px;
+  border-radius: 999px;
+  background: var(--glass-fill);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-edge), var(--shadow-float);
+}
+body[data-platform='ios'] .app .topbar .brand {
+  display: flex;
+  justify-content: center;
+  width: 44px;
+}
+body[data-platform='ios'] .app .topbar .brand .name {
+  display: none;
+}
+body[data-platform='ios'] .app .topbar .brand .logo {
+  width: 32px;
+  height: 32px;
+  margin: 0;
+}
+body[data-platform='ios'] .app .topbar .status {
+  flex: none;
+  max-width: 70%;
+  padding: 0 16px;
+  font-size: 14px;
+  color: var(--text);
+}
+body[data-platform='ios'] .app .banner {
+  position: absolute;
+  z-index: 6;
+  top: var(--top-space);
+  left: 16px;
+  right: 16px;
+  border-radius: 18px;
+}
+body[data-platform='ios'] .app main {
+  padding-top: calc(var(--top-space) + 8px);
+}
+body[data-platform='ios'] .app .panel-scroll {
+  padding-top: calc(var(--top-space) + 12px);
+}
+
+/* The composer and the jump button: glass over the conversation. */
+body[data-platform='ios'] .composer {
+  background: color-mix(in srgb, var(--composer-bg) 72%, transparent);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-edge), var(--shadow-float);
+}
+body[data-platform='ios'] .jump {
+  background: var(--glass-fill);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-edge), var(--shadow-float);
+}
+
+/* The native tab bar (any width): 62pt tall, its bottom 8pt into the home-indicator inset. */
+body[data-native-tabs] .app {
+  --tabbar-space: calc(env(safe-area-inset-bottom, 0px) + 62px);
+}
+body[data-native-tabs] .dock {
+  bottom: var(--tabbar-space);
+}
