@@ -6,4 +6,6 @@ __pycache__/
 .venv/
 
 # desktop build output
-desktop/release/
+desktop/dist/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/

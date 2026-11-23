@@ -1,4 +1,4 @@
-# Builds the desktop installers and publishes them as a GitHub Release whenever main changes.
+# Builds the desktop installers (Tauri) and publishes them as a GitHub Release whenever main changes.
 #
 #   push to main (desktop/, core/ or this file)  ->  Release "desktop-v<major.minor>.<run number>"
 #   Actions tab -> "Release desktop" -> Run workflow  ->  the same, by hand
@@ -48,22 +48,34 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
-            platform: --mac
-            files: circle-client/desktop/release/*.dmg
-          - os: windows-latest
-            platform: --win
-            files: circle-client/desktop/release/*.exe
-          - os: ubuntu-latest
-            platform: --linux
-            files: circle-client/desktop/release/*.AppImage
+          - name: macos-arm64
+            os: macos-latest
+            target: aarch64-apple-darwin
+            bundles: dmg
+            files: circle-client/desktop/src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
+          - name: macos-x64
+            os: macos-latest
+            target: x86_64-apple-darwin
+            bundles: dmg
+            files: circle-client/desktop/src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*.dmg
+          - name: windows-x64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            bundles: nsis
+            files: circle-client/desktop/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe
+          - name: linux-x64
+            os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            bundles: appimage,deb
+            files: |
+              circle-client/desktop/src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/appimage/*.AppImage
+              circle-client/desktop/src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/deb/*.deb
     runs-on: ${{ matrix.os }}
     defaults:
       run:
         shell: bash
     env:
       VERSION: ${{ needs.version.outputs.version }}
-      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -74,6 +86,18 @@ jobs:
           ref: main
           path: circle-gateway
           token: ${{ secrets.CIRCLE_GATEWAY_READ_TOKEN }}
+
+      - name: Linux build dependencies (WebKitGTK, D-Bus for the keychain)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libdbus-1-dev pkg-config
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: circle-client/desktop/src-tauri -> target
       - uses: pnpm/action-setup@v4
         with:
           version: 10
@@ -89,17 +113,16 @@ jobs:
       - name: Build @circle/client-core
         working-directory: circle-client/core
         run: pnpm install --frozen-lockfile && pnpm build
-      - name: Type-check and package the desktop app
+      - name: Type-check and build the installers
         working-directory: circle-client/desktop
         run: |
           pnpm install --frozen-lockfile
           pnpm test
-          node scripts/build.mjs
-          pnpm exec electron-builder ${{ matrix.platform }} --publish never -c.extraMetadata.version="$VERSION"
+          pnpm tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --config "{\"version\":\"$VERSION\"}"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: installers-${{ matrix.os }}
+          name: installers-${{ matrix.name }}
           path: ${{ matrix.files }}
           if-no-files-found: error
 

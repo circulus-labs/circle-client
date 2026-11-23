@@ -12,9 +12,8 @@ Circle 的客户端。整体架构见 [circle-docs/architecture.md](../circle-do
 
 ## 现在能用的
 
-- [desktop/](desktop/README.md)：桌面端第一版（Electron）。连自部署的 circle-gateway：设置码配对、对话、提问和审批卡片、停止、断线重连和离线排队、多设备管理。
-- [core/](core)：`@circle/client-core`，平台无关的 TypeScript：协议客户端、连接状态机、历史缓存、发件箱、配置和凭证（通过平台适配器存取）。`pnpm test` 用网关的假 agent 跑，不花 token。
-- [dev-desktop/](dev-desktop/README.md)：直连一个 circle-agent 容器的测试工具，绕过网关，调 agent-host 时用。
+- [desktop/](desktop/README.md)：桌面端（Tauri 2 + React + TypeScript），macOS / Windows / Linux。连自部署的 circle-gateway：设置码配对、对话、附件、提问和审批卡片、停止、断线重连和离线排队、多设备管理。以后的 iOS、Android 也从这里出（Tauri 2 支持移动端）
+- [core/](core)：`@circle/client-core`，平台无关的 TypeScript：协议客户端、连接状态机、历史缓存、发件箱、附件上传、配置和凭证（通过平台适配器存取）。`pnpm test` 用网关的假 agent 跑，不花 token。
 
 ## 包的关系
 
@@ -23,15 +22,16 @@ circle-gateway/protocol     @circle/protocol      协议类型、常量、解析
         ▲  link:../../circle-gateway/protocol
 circle-client/core          @circle/client-core   平台无关：连接、历史缓存、发件箱、附件上传
         ▲  link:../core
-circle-client/desktop       circle-desktop        Electron：主进程 + preload + 页面
-                              主进程：core + ws（WebSocket）
-                              页面：React + TypeScript + marked、DOMPurify（Markdown），Vite 构建
+circle-client/desktop       circle-desktop        Tauri 应用
+                              页面（Vite）：React 界面 + shell.ts（在页面里跑 core）
+                                           + marked、DOMPurify（Markdown）
+                              src-tauri（Rust）：文件存储、系统钥匙串、保存对话框、角标
+                                           + http / websocket / notification / opener / dialog 插件
 ```
 
 - 三个包都不发布到 npm，靠 pnpm 的 `link:` 互相引用，所以本地开发要按 protocol → core → desktop 的顺序构建，并且 circle-gateway 要和 circle-client 放在同一个父目录下。
 - `@circle/protocol` 放在 circle-gateway 里，因为网关是协议的维护方；客户端只读不改。改协议要同时看两个 repo。
-- `dev-desktop/` 是独立的测试工具，不依赖上面任何一个包。
-- 打包时 desktop 不带 `node_modules`：`scripts/build.mjs` 用 esbuild 把主进程连同 core、protocol、ws 打成一个 `dist/main.js`，用 Vite 把页面打成 `dist/renderer/`。所以 desktop 的依赖全部是 devDependencies。见 [desktop/README.md](desktop/README.md) 的「打包和发布」。
+- 打包时 Vite 把 core、protocol 和界面打成一个页面，Rust 把它嵌进可执行文件；安装包里没有 `node_modules`。见 [desktop/README.md](desktop/README.md) 的「打包和发布」。
 
 ## 设计文档
 
@@ -41,8 +41,13 @@ circle-client/desktop       circle-desktop        Electron：主进程 + preload
 
 `core/` 是各平台共用的部分，`desktop/` 是桌面端；以后还会有 Web、iOS、iPadOS、Android。见设计文档第 3 节。
 
+## 已经决定的
+
+- **客户端技术**：Tauri 2 + React + TypeScript（2026-11-23）。界面只通过 `desktop/src/bridge.ts` 的 `CircleBridge` 和平台说话；Tauri 外壳在 `desktop/src/shell.ts`
+- **设计语言**：只用光和影，不用彩色，按钮都是圆形或胶囊形，见 [circle-docs/design.md](../circle-docs/design.md)
+
 ## 待定
 
-- **UI 框架**：desktop 的页面用 React + TypeScript（2026-11-23 决定）。页面只通过 `renderer/src/bridge.ts` 里的 `CircleBridge` 接口和外壳说话，所以以后换成 Tauri 或者做浏览器版，只需要换外壳和这个接口的实现。移动端用 React Native 还是 Tauri 的移动端待定
-- 设计系统和视觉风格（桌面端现在是"圆"的外观：圆形 / 胶囊按钮、悬浮的输入框）
+- 移动端的界面适配：桌面端和以后的手机端共用 Tauri 外壳和 React 界面，窄屏布局、触控、推送通知待做
+- Web 版：再写一个 `CircleBridge` 的浏览器实现即可复用界面，但浏览器里凭证只能放在页面或 cookie 里，方案待定
 - 安装包签名：macOS 要 Apple Developer 账号（签名 + 公证），Windows 要代码签名证书；现在发布的安装包都没签
