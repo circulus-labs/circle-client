@@ -15,6 +15,10 @@
   --warn: #8a6516;
   --code-bg: #f1efe9;
   --shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 4px 16px rgb(0 0 0 / 0.04);
+  /* Floating surfaces (composer, toasts): soft on every side, so they seem to hover. */
+  --shadow-float: 0 0 0 1px rgb(0 0 0 / 0.03), 0 2px 6px rgb(0 0 0 / 0.04), 0 10px 36px rgb(0 0 0 / 0.09);
+  --send-idle: #cfe3dc;
+  --send-idle-text: #ffffff;
   color-scheme: light;
 }
 
@@ -36,6 +40,9 @@
     --warn: #e0b45c;
     --code-bg: #262624;
     --shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+    --shadow-float: 0 0 0 1px rgb(255 255 255 / 0.05), 0 2px 6px rgb(0 0 0 / 0.3), 0 12px 40px rgb(0 0 0 / 0.45);
+    --send-idle: #24413a;
+    --send-idle-text: #6f9a8e;
     color-scheme: dark;
   }
 }
@@ -66,9 +73,9 @@ body {
 button {
   font: inherit;
   cursor: pointer;
-  border-radius: 8px;
+  border-radius: 999px;
   border: 1px solid transparent;
-  padding: 6px 14px;
+  padding: 6px 16px;
   color: inherit;
   background: none;
 }
@@ -92,6 +99,7 @@ button.ghost:not(:disabled):hover {
 }
 button.icon {
   padding: 6px;
+  border-radius: 50%;
   color: var(--muted);
 }
 button.icon:hover {
@@ -146,8 +154,8 @@ body[data-platform='darwin'] .topbar {
   font-weight: 500;
   color: var(--muted);
   border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 0 6px;
+  border-radius: 999px;
+  padding: 0 8px;
 }
 .status {
   display: flex;
@@ -242,8 +250,8 @@ main {
 }
 .bubble {
   max-width: 78%;
-  padding: 9px 14px;
-  border-radius: 16px 16px 4px 16px;
+  padding: 10px 16px;
+  border-radius: 22px;
   background: var(--user);
   color: var(--user-text);
   white-space: pre-wrap;
@@ -283,8 +291,8 @@ main {
 }
 .markdown pre {
   background: var(--code-bg);
-  padding: 10px 12px;
-  border-radius: 8px;
+  padding: 12px 14px;
+  border-radius: 14px;
   overflow-x: auto;
 }
 .markdown pre code {
@@ -382,8 +390,8 @@ main {
 }
 .row.tool pre {
   margin: 8px 0 0;
-  padding: 10px 12px;
-  border-radius: 8px;
+  padding: 12px 14px;
+  border-radius: 14px;
   background: var(--code-bg);
   color: var(--text);
   font: 12px/1.5 ui-monospace, 'SF Mono', Menlo, monospace;
@@ -400,9 +408,9 @@ main {
 
 .card {
   max-width: 560px;
-  padding: 14px 16px;
+  padding: 16px 18px;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: 22px;
   background: var(--surface);
   box-shadow: var(--shadow);
 }
@@ -455,9 +463,9 @@ main {
   flex-direction: column;
   align-items: flex-start;
   text-align: left;
-  padding: 8px 12px;
+  padding: 9px 18px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 22px;
   background: var(--bg);
 }
 .option:not(:disabled):hover {
@@ -481,9 +489,9 @@ input.custom,
 dialog input:not([type='checkbox']) {
   width: 100%;
   margin-top: 8px;
-  padding: 8px 12px;
+  padding: 9px 16px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 999px;
   background: var(--bg);
   color: var(--text);
   font: inherit;
@@ -510,8 +518,8 @@ dialog input:not([type='checkbox']) {
 }
 
 .row.error {
-  padding: 10px 14px;
-  border-radius: 10px;
+  padding: 10px 16px;
+  border-radius: 18px;
   background: var(--danger-soft);
   color: var(--danger);
   font-size: 14px;
@@ -558,47 +566,80 @@ dialog input:not([type='checkbox']) {
 
 /* ---------- composer ---------- */
 
+/* A rounded panel floating over the page: no border, a soft shadow on every side. */
 .composer {
   display: flex;
-  align-items: flex-end;
+  flex-direction: column;
   gap: 8px;
   width: calc(100% - 32px);
   max-width: 760px;
-  margin: 8px auto 0;
-  padding: 8px 8px 8px 16px;
-  border: 1px solid var(--border);
-  border-radius: 18px;
+  margin: 10px auto 0;
+  padding: 8px;
+  border: none;
+  border-radius: 28px;
   background: var(--surface);
-  box-shadow: var(--shadow);
+  box-shadow: var(--shadow-float);
 }
-.composer:focus-within {
-  border-color: var(--accent);
+.composer-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
 }
 .composer textarea {
   flex: 1;
-  min-height: 24px;
+  min-height: 40px;
   max-height: 220px;
-  padding: 6px 0;
+  padding: 9px 4px;
   border: none;
   outline: none;
   resize: none;
   background: transparent;
   color: var(--text);
   font: inherit;
+  line-height: 22px;
 }
+.composer textarea::placeholder {
+  color: var(--muted);
+}
+.attach,
 .send {
   flex: none;
-  width: 36px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
   padding: 0;
   display: grid;
   place-items: center;
-  border-radius: 12px;
+  border-radius: 50%;
+}
+.attach svg,
+.send svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.attach {
+  color: var(--text);
+}
+.attach:hover {
+  background: var(--surface-2);
+}
+.send {
   background: var(--accent);
   color: var(--accent-text);
+  transition: background-color 0.15s, color 0.15s;
+}
+.send:not(:disabled):hover {
+  filter: brightness(1.08);
+}
+.send:disabled {
+  opacity: 1;
+  background: var(--send-idle);
+  color: var(--send-idle-text);
 }
 .hint {
-  padding: 6px 16px 12px;
+  padding: 8px 16px 12px;
   text-align: center;
   font-size: 11px;
   color: var(--muted);
@@ -610,7 +651,7 @@ dialog {
   width: min(480px, calc(100vw - 32px));
   padding: 20px 22px;
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: 24px;
   background: var(--surface);
   color: var(--text);
   box-shadow: 0 20px 60px rgb(0 0 0 / 0.25);

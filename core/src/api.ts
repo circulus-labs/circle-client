@@ -1,5 +1,5 @@
 // HTTP part of the Circle client protocol (see @circle/protocol and circle-docs/architecture.md).
-import type { ConnectorInfo, ConnectResponse, DeviceInfo, HistoryResponse, InfoResponse, PairResponse, ToolPolicy, ToolPolicyRequest } from '@circle/protocol'
+import type { Attachment, ConnectorInfo, ConnectResponse, DeviceInfo, HistoryResponse, InfoResponse, PairResponse, ToolPolicy, ToolPolicyRequest } from '@circle/protocol'
 
 export class ApiError extends Error {
   constructor(
@@ -66,6 +66,42 @@ export class GatewayApi {
 
   history(since: number, limit = 200): Promise<HistoryResponse> {
     return this.request('GET', `/v1/history?since=${since}&limit=${limit}`)
+  }
+
+  /** POST /v1/attachments: stores a file on the server, to send with a message by id. */
+  async uploadAttachment(data: Uint8Array | ArrayBuffer | Blob, name: string, mimeType: string): Promise<Attachment> {
+    let res: Response
+    try {
+      res = await this.fetchImpl(`${this.baseUrl}/v1/attachments?name=${encodeURIComponent(name)}`, {
+        method: 'POST',
+        headers: { ...this.auth(), 'content-type': mimeType || 'application/octet-stream' },
+        body: data as BodyInit,
+        signal: AbortSignal.timeout(300_000),
+      })
+    } catch (error) {
+      throw new ApiError(0, `连不上服务器：${(error as Error).message}`)
+    }
+    const body = (await res.json().catch(() => ({}))) as any
+    if (res.status === 404) throw new ApiError(404, '这个服务器还不支持附件，请先更新 circle-gateway。')
+    if (res.status === 413) throw new ApiError(413, body?.message ?? '文件太大了。')
+    if (!res.ok) throw new ApiError(res.status, body?.message ?? body?.error ?? `HTTP ${res.status}`)
+    return body as Attachment
+  }
+
+  /** GET /v1/attachments/:id: the file's bytes and type. */
+  async attachment(id: string): Promise<{ data: ArrayBuffer; mimeType: string }> {
+    let res: Response
+    try {
+      res = await this.fetchImpl(`${this.baseUrl}/v1/attachments/${encodeURIComponent(id)}`, { headers: this.auth(), signal: AbortSignal.timeout(120_000) })
+    } catch (error) {
+      throw new ApiError(0, `连不上服务器：${(error as Error).message}`)
+    }
+    if (!res.ok) throw new ApiError(res.status, res.status === 404 ? '附件不在服务器上了。' : `HTTP ${res.status}`)
+    return { data: await res.arrayBuffer(), mimeType: res.headers.get('content-type') ?? 'application/octet-stream' }
+  }
+
+  private auth(): Record<string, string> {
+    return this.token ? { authorization: `Bearer ${this.token}` } : {}
   }
 
   private async request<T>(method: string, path: string, body?: unknown): Promise<T> {

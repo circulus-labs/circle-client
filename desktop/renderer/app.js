@@ -100,13 +100,145 @@ function emailPreview(args) {
 
 const deviceLabel = id => (id && binding && id === binding.device.id ? '这台设备' : '另一台设备')
 
+// ------------------------------------------------------------------ attachments (shared bits)
+
+/** Matches the gateway's ATTACHMENT_SIZE_LIMIT and ATTACHMENTS_PER_MESSAGE. */
+const SIZE_LIMIT = 20 * 1024 * 1024
+const MAX_FILES = 10
+/** Types the agent sees as images; other images (HEIC, SVG…) go as files. */
+const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif'])
+/** Object URLs of attachment images by attachment id, from this device's uploads or downloads. */
+const imageUrls = new Map()
+const imageLoads = new Map()
+
+const formatSize = bytes =>
+  bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`
+const splitName = name => {
+  const match = /^(.+?)(\.[^.\s]{1,8})?$/.exec(name)
+  return { stem: match?.[1] ?? name, ext: match?.[2] ?? '' }
+}
+
+const DOC_ICON =
+  '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M10 4.5h9.5L25.5 10.5V25a2.5 2.5 0 0 1-2.5 2.5H10A2.5 2.5 0 0 1 7.5 25V7A2.5 2.5 0 0 1 10 4.5Z"/><path d="M19.5 4.5v6h6"/></svg>'
+const CLOSE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 7.5l9 9M16.5 7.5l-9 9"/></svg>'
+
+/** A document icon with the file's extension on it ("PDF"). */
+function fileIcon(name) {
+  const box = el('span', 'file-icon')
+  box.innerHTML = DOC_ICON
+  const ext = splitName(name).ext.slice(1, 5).toUpperCase()
+  if (ext) box.append(el('span', 'file-icon-ext', ext))
+  return box
+}
+
+/** "Quarterly report draft….pdf": the stem shortens, the extension stays. */
+function fileLabel(name) {
+  const { stem, ext } = splitName(name)
+  const label = el('span', 'file-label')
+  label.append(el('span', 'file-stem', stem), el('span', 'file-ext', ext))
+  return label
+}
+
+/** The image's object URL, downloading it from the server the first time. */
+function loadImage(id) {
+  if (imageUrls.has(id)) return Promise.resolve(imageUrls.get(id))
+  if (!imageLoads.has(id)) {
+    imageLoads.set(
+      id,
+      api.attachment(id).then(
+        ({ data, mimeType }) => {
+          const url = URL.createObjectURL(new Blob([data], { type: mimeType }))
+          imageUrls.set(id, url)
+          imageLoads.delete(id)
+          return url
+        },
+        error => {
+          imageLoads.delete(id)
+          throw error
+        },
+      ),
+    )
+  }
+  return imageLoads.get(id)
+}
+
+/** Loads history thumbnails only when they scroll near the screen. */
+const lazyImages = new IntersectionObserver(
+  entries => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue
+      lazyImages.unobserve(entry.target)
+      entry.target.load?.()
+    }
+  },
+  { root: scroller, rootMargin: '600px 0px' },
+)
+
+function openViewer(attachment) {
+  const viewer = $('#viewer')
+  const img = $('#viewer-image')
+  img.removeAttribute('src')
+  img.alt = attachment.name
+  loadImage(attachment.id).then(
+    url => {
+      img.src = url
+      if (!viewer.open) viewer.showModal()
+    },
+    error => toast('error', `打不开这张图片：${cleanError(error)}`),
+  )
+}
+
+async function saveAttachment(attachment) {
+  try {
+    if (await api.saveAttachment(attachment.id, attachment.name)) toast('info', `已保存「${attachment.name}」`)
+  } catch (error) {
+    toast('error', `保存失败：${cleanError(error)}`)
+  }
+}
+
+/** The files a sent message carries: image thumbnails (click to view) and file tiles (click to save). */
+function sentAttachments(list) {
+  const strip = el('div', 'sent-attachments')
+  for (const attachment of list) {
+    if (attachment.kind === 'image') {
+      const button = el('button', 'tile image')
+      button.type = 'button'
+      button.title = attachment.name
+      button.setAttribute('aria-label', `查看图片：${attachment.name}`)
+      const img = el('img')
+      img.alt = attachment.name
+      button.append(img)
+      const show = url => (img.src = url)
+      if (imageUrls.has(attachment.id)) show(imageUrls.get(attachment.id))
+      else {
+        button.load = () => loadImage(attachment.id).then(show, () => button.classList.add('broken'))
+        lazyImages.observe(button)
+      }
+      button.addEventListener('click', () => openViewer(attachment))
+      strip.append(button)
+    } else {
+      const button = el('button', 'tile file')
+      button.type = 'button'
+      button.title = `${attachment.name} · ${formatSize(attachment.size)}\n点一下保存到电脑`
+      button.setAttribute('aria-label', `保存文件：${attachment.name}`)
+      button.append(fileIcon(attachment.name), fileLabel(attachment.name))
+      button.addEventListener('click', () => saveAttachment(attachment))
+      strip.append(button)
+    }
+  }
+  return strip
+}
+
 // ------------------------------------------------------------------ item renderers
 
 function renderUser(item) {
   const row = el('div', `row user${item.pending ? ' pending' : ''}`)
-  const bubble = el('div', 'bubble')
-  bubble.textContent = item.text
-  row.append(bubble)
+  if (item.attachments?.length) row.append(sentAttachments(item.attachments))
+  if (item.text) {
+    const bubble = el('div', 'bubble')
+    bubble.textContent = item.text
+    row.append(bubble)
+  }
   if (item.pending) row.append(el('div', 'meta', status.phase === 'connected' ? '发送中…' : '等连上后发送'))
   else if (item.deviceId && binding && item.deviceId !== binding.device.id) row.append(el('div', 'meta', '来自另一台设备'))
   return row
@@ -479,15 +611,121 @@ async function answer(cardId, response) {
   }
 }
 
+/**
+ * Files added to the message being written. Each uploads right away:
+ * { file, name, size, type, isImage, url?, status: 'uploading' | 'ready' | 'failed', attachment?, error? }
+ */
+let drafts = []
+
+function addFiles(files) {
+  if (!binding) return
+  for (const file of files) {
+    if (drafts.length >= MAX_FILES) {
+      toast('warning', `一条消息最多带 ${MAX_FILES} 个附件。`)
+      break
+    }
+    if (file.size > SIZE_LIMIT) {
+      toast('error', `「${file.name}」超过 ${SIZE_LIMIT / 1024 / 1024} MB，没有添加。`)
+      continue
+    }
+    if (file.size === 0) {
+      toast('error', `「${file.name}」是空的（文件夹不能直接添加）。`)
+      continue
+    }
+    const draft = { file, name: file.name || 'file', size: file.size, type: file.type, isImage: IMAGE_TYPES.has(file.type), status: 'uploading' }
+    if (draft.isImage) draft.url = URL.createObjectURL(file)
+    drafts.push(draft)
+    void upload(draft)
+  }
+  renderTray()
+}
+
+async function upload(draft) {
+  draft.status = 'uploading'
+  renderTray()
+  try {
+    const attachment = await api.upload(await draft.file.arrayBuffer(), draft.name, draft.type)
+    if (!drafts.includes(draft)) return // removed while uploading
+    draft.attachment = attachment
+    draft.status = 'ready'
+    if (draft.url && attachment.kind === 'image') imageUrls.set(attachment.id, draft.url)
+  } catch (error) {
+    if (!drafts.includes(draft)) return
+    draft.status = 'failed'
+    draft.error = cleanError(error)
+    toast('error', `「${draft.name}」没有传上去：${draft.error}`)
+  }
+  renderTray()
+}
+
+function removeDraft(draft) {
+  drafts = drafts.filter(d => d !== draft)
+  if (draft.url) URL.revokeObjectURL(draft.url)
+  if (draft.attachment) imageUrls.delete(draft.attachment.id)
+  renderTray()
+  input.focus()
+}
+
+function renderTray() {
+  const tray = $('#tray')
+  tray.hidden = drafts.length === 0
+  tray.replaceChildren(...drafts.map(draftTile))
+  syncSend()
+}
+
+function draftTile(draft) {
+  const tile = el('div', `tile ${draft.isImage ? 'image' : 'file'} ${draft.status}`)
+  tile.title = draft.status === 'failed' ? `${draft.name}：${draft.error}\n点一下重试` : `${draft.name} · ${formatSize(draft.size)}`
+  if (draft.isImage) {
+    const img = el('img')
+    img.src = draft.url
+    img.alt = draft.name
+    tile.append(img)
+  } else {
+    tile.append(fileIcon(draft.name), fileLabel(draft.name))
+  }
+  if (draft.status === 'uploading') tile.append(el('span', 'tile-spinner'))
+  if (draft.status === 'failed') {
+    tile.append(el('span', 'tile-failed', '重试'))
+    tile.addEventListener('click', () => void upload(draft))
+  }
+  const remove = el('button', 'tile-remove')
+  remove.type = 'button'
+  remove.innerHTML = CLOSE_ICON
+  remove.title = '移除'
+  remove.setAttribute('aria-label', `移除 ${draft.name}`)
+  remove.addEventListener('click', event => {
+    event.stopPropagation()
+    removeDraft(draft)
+  })
+  tile.append(remove)
+  return tile
+}
+
+/** The send button is live when there is something to send and every file is uploaded. */
+function syncSend() {
+  const send = $('#send')
+  const uploading = drafts.some(d => d.status === 'uploading')
+  const failed = drafts.some(d => d.status === 'failed')
+  send.disabled = uploading || failed || (!input.value.trim() && drafts.length === 0)
+  send.title = uploading ? '附件还在上传' : failed ? '有附件没传上去：重试或移除它' : '发送'
+}
+
 async function submitPrompt() {
   const text = input.value.trim()
-  if (!text) return
+  if (drafts.some(d => d.status !== 'ready')) return
+  if (!text && drafts.length === 0) return
+  const sending = drafts
   input.value = ''
+  drafts = []
+  renderTray()
   autosize()
   try {
-    await api.send(text)
+    await api.send(text, sending.map(d => d.attachment))
   } catch (error) {
     input.value = text
+    drafts = sending
+    renderTray()
     autosize()
     toast('error', `发送失败：${cleanError(error)}`)
   }
@@ -496,6 +734,7 @@ async function submitPrompt() {
 function autosize() {
   input.style.height = 'auto'
   input.style.height = `${Math.min(input.scrollHeight, 220)}px`
+  syncSend()
 }
 
 $('#composer').addEventListener('submit', event => {
@@ -503,6 +742,54 @@ $('#composer').addEventListener('submit', event => {
   void submitPrompt()
 })
 input.addEventListener('input', autosize)
+input.addEventListener('paste', event => {
+  const files = [...(event.clipboardData?.files ?? [])]
+  if (files.length === 0) return
+  event.preventDefault()
+  addFiles(files)
+})
+$('#attach').addEventListener('click', () => $('#file-input').click())
+$('#file-input').addEventListener('change', event => {
+  addFiles([...event.target.files])
+  event.target.value = ''
+  input.focus()
+})
+
+// Drag files anywhere onto the window. Always swallow file drops: Chromium would open the file.
+let dragDepth = 0
+const carriesFiles = event => [...(event.dataTransfer?.types ?? [])].includes('Files')
+const canDrop = () => Boolean(binding) && !dialog.open
+window.addEventListener('dragenter', event => {
+  if (!carriesFiles(event)) return
+  event.preventDefault()
+  dragDepth += 1
+  $('#drop-overlay').hidden = !canDrop()
+})
+window.addEventListener('dragover', event => {
+  if (!carriesFiles(event)) return
+  event.preventDefault()
+  event.dataTransfer.dropEffect = canDrop() ? 'copy' : 'none'
+})
+window.addEventListener('dragleave', event => {
+  if (!carriesFiles(event)) return
+  dragDepth = Math.max(0, dragDepth - 1)
+  if (dragDepth === 0) $('#drop-overlay').hidden = true
+})
+window.addEventListener('drop', event => {
+  if (!carriesFiles(event)) return
+  event.preventDefault()
+  dragDepth = 0
+  $('#drop-overlay').hidden = true
+  if (!canDrop()) return
+  addFiles([...event.dataTransfer.files])
+  input.focus()
+})
+
+$('#viewer-close').addEventListener('click', () => $('#viewer').close())
+// A click outside the picture (on the backdrop) closes the viewer.
+$('#viewer').addEventListener('click', event => {
+  if (event.target === event.currentTarget) event.currentTarget.close()
+})
 input.addEventListener('keydown', event => {
   if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
     event.preventDefault()
@@ -969,6 +1256,9 @@ $('#sign-out').addEventListener('click', async () => {
   stopConnecting()
   const next = await api.signOut()
   dialog.close()
+  for (const draft of drafts) if (draft.url) URL.revokeObjectURL(draft.url)
+  drafts = []
+  renderTray()
   binding = next.binding
   connectorList = null
   resetItems([])

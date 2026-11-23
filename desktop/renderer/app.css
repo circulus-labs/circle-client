@@ -50,7 +50,7 @@
 .attention {
   margin: 16px 0 0;
   padding: 10px 14px;
-  border-radius: 10px;
+  border-radius: 20px;
   background: var(--danger-soft);
   color: var(--danger);
   text-align: left;
@@ -66,7 +66,7 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 2px;
-  padding: 12px 14px;
+  padding: 12px 22px;
   border: 1px solid var(--border);
   background: var(--surface);
   text-align: left;
@@ -89,7 +89,7 @@
   text-align: left;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: 24px;
   padding: 18px;
   box-shadow: var(--shadow);
 }
@@ -103,8 +103,8 @@
 .setup input {
   font: inherit;
   font-weight: 400;
-  padding: 8px 10px;
-  border-radius: 8px;
+  padding: 9px 16px;
+  border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--bg);
   color: var(--text);
@@ -144,7 +144,7 @@
   color: var(--danger);
   background: var(--danger-soft);
   padding: 8px 12px;
-  border-radius: 8px;
+  border-radius: 16px;
   font-size: 13px;
 }
 button.wide {
@@ -175,7 +175,7 @@ button.wide {
 .approval-args {
   margin: 6px 0 8px;
   padding: 8px 12px;
-  border-radius: 8px;
+  border-radius: 14px;
   background: var(--code-bg);
   font-size: 13px;
   white-space: pre-wrap;
@@ -191,8 +191,8 @@ button.wide {
 
 .stop {
   flex: none;
-  width: 36px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
   padding: 0;
   display: grid;
   place-items: center;
@@ -204,6 +204,268 @@ button.wide {
 }
 .stop:hover {
   background: var(--danger-soft);
+}
+
+/* ---------- attachments ---------- */
+
+/* Files waiting in the composer, then the same tiles on sent messages. */
+.tray {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding: 2px 2px 0;
+  scrollbar-width: none;
+}
+.tile {
+  position: relative;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 116px;
+  height: 88px;
+  padding: 0 10px;
+  overflow: hidden;
+  border: none;
+  border-radius: 24px;
+  background: var(--surface-2);
+  color: var(--muted);
+}
+.tile.image {
+  padding: 0;
+}
+.tile.image img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.file-icon {
+  position: relative;
+  flex: none;
+  width: 32px;
+  height: 32px;
+}
+.file-icon svg {
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+.file-icon-ext {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 7px;
+  text-align: center;
+  font-size: 7.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.file-label {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  font-size: 12px;
+  color: var(--text);
+}
+.file-stem {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file-ext {
+  flex: none;
+  white-space: nowrap;
+}
+.tile-remove {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  z-index: 1;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.18);
+}
+.tile-remove:hover {
+  background: var(--bg);
+}
+.tile-remove svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+.tile.uploading img,
+.tile.uploading .file-icon,
+.tile.uploading .file-label {
+  opacity: 0.45;
+}
+.tile-spinner {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 22px;
+  height: 22px;
+  border: 2.5px solid rgb(0 0 0 / 0.12);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+.tile.failed {
+  cursor: pointer;
+  box-shadow: inset 0 0 0 2px var(--danger);
+}
+.tile-failed {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 1;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 11px;
+  line-height: 20px;
+}
+
+.sent-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  max-width: 78%;
+}
+.sent-attachments + .bubble {
+  margin-top: 6px;
+}
+.row.user.pending .sent-attachments {
+  opacity: 0.6;
+}
+.sent-attachments .tile {
+  cursor: pointer;
+}
+.sent-attachments .tile:hover {
+  filter: brightness(0.97);
+}
+.sent-attachments .tile.image {
+  width: 176px;
+  height: 132px;
+  border-radius: 22px;
+}
+.sent-attachments .tile.image.broken::after {
+  content: '图片读不到';
+  font-size: 12px;
+}
+.sent-attachments .tile.file {
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: 10px;
+  width: auto;
+  max-width: 280px;
+  height: 52px;
+  padding: 0 18px 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+}
+.sent-attachments .tile.file .file-icon {
+  width: 28px;
+  height: 28px;
+}
+.sent-attachments .tile.file .file-icon-ext {
+  bottom: 6px;
+  font-size: 6.5px;
+}
+.sent-attachments .tile.file .file-label {
+  font-size: 13px;
+}
+
+.drop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+  backdrop-filter: blur(3px);
+  pointer-events: none;
+}
+.drop-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 30px 44px;
+  border: 2px dashed var(--accent);
+  border-radius: 36px;
+  background: var(--surface);
+  box-shadow: var(--shadow-float);
+  color: var(--accent);
+  font-weight: 500;
+}
+.drop-card svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+dialog.viewer {
+  width: fit-content;
+  max-width: none;
+  padding: 0;
+  overflow: visible;
+  border: none;
+  border-radius: 24px;
+  background: transparent;
+  box-shadow: none;
+}
+dialog.viewer::backdrop {
+  background: rgb(0 0 0 / 0.62);
+}
+dialog.viewer img {
+  display: block;
+  max-width: calc(100vw - 80px);
+  max-height: calc(100vh - 80px);
+  border-radius: 24px;
+  box-shadow: 0 20px 60px rgb(0 0 0 / 0.35);
+}
+.viewer-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 0.5);
+  color: #fff;
+}
+button.icon.viewer-close:hover {
+  background: rgb(0 0 0 / 0.7);
+  color: #fff;
+}
+.viewer-close svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
 }
 
 /* ---------- toasts ---------- */
@@ -219,11 +481,11 @@ button.wide {
   max-width: min(380px, calc(100vw - 32px));
 }
 .toast {
-  padding: 10px 14px;
-  border-radius: 10px;
+  padding: 10px 18px;
+  border-radius: 999px;
   background: var(--surface);
   border: 1px solid var(--border);
-  box-shadow: var(--shadow);
+  box-shadow: var(--shadow-float);
   font-size: 13px;
   transition: opacity 0.5s, transform 0.5s;
 }
@@ -249,7 +511,7 @@ dialog.settings {
   max-height: none;
   padding: 0;
   overflow: hidden;
-  border-radius: 20px;
+  border-radius: 28px;
 }
 dialog.settings:focus,
 dialog.settings:focus-visible {
@@ -290,7 +552,7 @@ dialog.settings[open] {
   gap: 12px;
   width: 100%;
   padding: 8px 12px;
-  border-radius: 10px;
+  border-radius: 999px;
   text-align: left;
   font-size: 14px;
 }
@@ -362,7 +624,7 @@ dialog.settings[open] {
 
 .group {
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: 20px;
   background: var(--bg);
 }
 .row-item {
@@ -399,7 +661,7 @@ code.value {
   gap: 10px;
   margin: 6px 0 0;
   padding: 9px 14px;
-  border-radius: 12px;
+  border-radius: 999px;
   background: var(--surface-2);
   color: var(--muted);
   font-weight: 400;
@@ -513,7 +775,7 @@ button.link:not(:disabled):hover {
 .tag {
   display: inline-block;
   padding: 0 7px;
-  border-radius: 6px;
+  border-radius: 999px;
   background: var(--surface-2);
   color: var(--muted);
   font-size: 11px;
@@ -564,7 +826,7 @@ button.icon.more svg {
   min-width: 150px;
   padding: 4px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 18px;
   background: var(--surface);
   box-shadow: 0 8px 28px rgb(0 0 0 / 0.14);
 }
@@ -572,7 +834,7 @@ button.icon.more svg {
   display: block;
   width: 100%;
   padding: 6px 10px;
-  border-radius: 6px;
+  border-radius: 999px;
   text-align: left;
   font-size: 13px;
 }
@@ -591,7 +853,7 @@ button.icon.more svg {
   gap: 12px;
   margin-top: 18px;
   padding: 12px 16px;
-  border-radius: 12px;
+  border-radius: 20px;
   background: var(--accent-soft);
   font-size: 13px;
 }
@@ -643,7 +905,7 @@ button.conn-name:focus-visible {
   gap: 14px;
   margin-top: 6px;
   padding: 16px 18px;
-  border-radius: 16px;
+  border-radius: 22px;
   background: var(--surface-2);
 }
 .conn-head .conn-icon {
@@ -659,7 +921,7 @@ button.conn-name:focus-visible {
   gap: 14px;
   margin-top: 12px;
   padding: 12px 16px;
-  border-radius: 12px;
+  border-radius: 18px;
   background: var(--warn-soft);
   font-size: 13px;
   line-height: 1.5;
@@ -671,7 +933,7 @@ button.conn-name:focus-visible {
   list-style: none;
   margin: 8px 0 0;
   padding: 0 18px;
-  border-radius: 16px;
+  border-radius: 20px;
   background: var(--surface-2);
 }
 .perm-row {
@@ -701,7 +963,7 @@ dialog select.policy {
   margin: 0;
   padding: 4px 22px 4px 8px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 999px;
   background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236f6b64' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 4px center / 14px;
   color: var(--text);
   font: inherit;
@@ -727,7 +989,7 @@ dialog select.policy:focus-visible {
 .mode {
   margin-top: 6px;
   padding: 16px 18px;
-  border-radius: 16px;
+  border-radius: 22px;
   background: var(--accent-soft);
 }
 .mode-head {
@@ -751,7 +1013,7 @@ dialog select.policy:focus-visible {
   margin: 16px 0 12px;
   padding: 0;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: 20px;
   background: var(--bg);
 }
 .rules li {
@@ -803,7 +1065,7 @@ dialog select.policy:focus-visible {
   min-width: 0;
   padding: 10px 14px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 18px;
   background: var(--bg);
 }
 .device-info {
@@ -855,7 +1117,7 @@ button.ghost.danger:not(:disabled):hover {
 .email-preview {
   margin: 8px 0 0;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 16px;
   background: var(--bg);
   font-size: 13px;
   overflow: hidden;
