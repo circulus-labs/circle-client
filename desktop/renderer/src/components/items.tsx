@@ -1,0 +1,229 @@
+// One component per timeline item kind. They only draw; answers go out through `onAnswer`.
+import { useState } from 'react'
+import type { QuestionCard as QuestionCardData } from '@circle/client-core'
+import type { Attachment, Binding, CardResponse, TimelineItem } from '../bridge'
+import { SentAttachments } from '../attachments'
+import { argsText, EMAIL_TOOLS, emailFields, markdown, noticeText, parseArgs, timeOf, toolLabel, toolSummary, type Args } from '../format'
+
+type Item<K extends TimelineItem['kind']> = Extract<TimelineItem, { kind: K }>
+type CardItem = Item<'card'>
+type Answer = (cardId: string, response: CardResponse) => void
+
+export interface ItemContext {
+  binding: Binding | null
+  connected: boolean
+  onAnswer: Answer
+  onView: (attachment: Attachment) => void
+}
+
+export function TimelineRow({ item, ctx }: { item: TimelineItem; ctx: ItemContext }) {
+  const title = timeOf(item.time)
+  switch (item.kind) {
+    case 'user':
+      return <UserMessage item={item} ctx={ctx} title={title} />
+    case 'assistant':
+      return <AssistantMessage item={item} title={title} />
+    case 'tool':
+      // The question card right after it is the visible form of this call.
+      return item.name === 'ask_user_question' ? null : <ToolCall item={item} title={title} />
+    case 'card':
+      return item.card.kind === 'approval' ? <ApprovalCard item={item} ctx={ctx} title={title} /> : <QuestionCard item={item} ctx={ctx} title={title} />
+    case 'notice':
+      return (
+        <div className={`row notice ${item.level === 'info' ? '' : item.level === 'error' ? 'error' : 'warn'}`} title={title}>
+          {noticeText(item)}
+        </div>
+      )
+    default:
+      return null
+  }
+}
+
+function UserMessage({ item, ctx, title }: { item: Item<'user'>; ctx: ItemContext; title: string }) {
+  const fromElsewhere = item.deviceId && ctx.binding && item.deviceId !== ctx.binding.device.id
+  return (
+    <div className={`row user${item.pending ? ' pending' : ''}`} title={title}>
+      {item.attachments?.length ? <SentAttachments list={item.attachments} onView={ctx.onView} /> : null}
+      {item.text && <div className="bubble">{item.text}</div>}
+      {item.pending ? <div className="meta">{ctx.connected ? '发送中…' : '等连上后发送'}</div> : fromElsewhere ? <div className="meta">来自另一台设备</div> : null}
+    </div>
+  )
+}
+
+function AssistantMessage({ item, title }: { item: Item<'assistant'>; title: string }) {
+  return (
+    <div className="row assistant" title={title}>
+      {item.reasoning && (
+        <details className="reasoning">
+          <summary>思考过程</summary>
+          <div className="reasoning-text">{item.reasoning}</div>
+        </details>
+      )}
+      <div className="markdown" dangerouslySetInnerHTML={{ __html: markdown(item.text) }} />
+    </div>
+  )
+}
+
+const TOOL_STATE = { running: '', done: '✓', failed: '✕', stopped: '–' } as const
+
+function ToolCall({ item, title }: { item: Item<'tool'>; title: string }) {
+  const args = parseArgs(item.args)
+  const failed = item.status === 'failed'
+  return (
+    <div className={`row tool ${item.status === 'running' ? 'running' : 'done'}${failed ? ' failed' : ''}`} title={title}>
+      <details>
+        <summary>
+          <span className="tool-state">{TOOL_STATE[item.status]}</span>
+          <span className="tool-name">{toolLabel(item.name)}</span>
+          <span className="tool-summary">{toolSummary(item.name, args)}</span>
+        </summary>
+        <pre className="tool-args">{argsText(item.name, args)}</pre>
+        {item.output !== undefined && <pre className="tool-result">{(item.output || '(无输出)') + (item.truncated ? '\n…（输出过长，已截断）' : '')}</pre>}
+      </details>
+    </div>
+  )
+}
+
+function CardShell({ item, title, extraClass, binding, children }: { item: CardItem; title: string; extraClass?: string; binding: Binding | null; children: React.ReactNode }) {
+  let badge: string | undefined
+  if (item.status === 'answered') {
+    const r = item.response?.action
+    badge = r === 'cancel' ? '已跳过' : r === 'reject' ? '已拒绝' : r === 'allow' ? '已允许' : '已回答'
+    if (item.answeredBy && binding && item.answeredBy !== binding.device.id) badge += '（另一台设备）'
+  } else if (item.status === 'canceled') badge = 'agent 不再等待'
+  else if (item.status === 'aborted') badge = '已失效'
+  return (
+    <div className={`card ${item.status === 'open' ? 'pending' : item.status}${extraClass ? ` ${extraClass}` : ''}`}>
+      <div className="card-head">
+        <span className="card-title">{title}</span>
+        {badge && <span className="card-badge">{badge}</span>}
+      </div>
+      {children}
+    </div>
+  )
+}
+
+function QuestionCard({ item, ctx, title }: { item: CardItem; ctx: ItemContext; title: string }) {
+  // TimelineRow only routes question cards here.
+  const card = item.card as QuestionCardData
+  const live = item.status === 'open'
+  const questions = card.questions
+  const given = item.response?.action === 'answer' ? item.response.answers : []
+  const [picks, setPicks] = useState<string[][]>(() => questions.map(() => []))
+  const [customs, setCustoms] = useState<string[]>(() => questions.map(() => ''))
+  const ready = (p = picks, c = customs) => questions.every((_, i) => p[i]!.length > 0 || c[i])
+  const send = (p = picks, c = customs) =>
+    ctx.onAnswer(card.id, {
+      action: 'answer',
+      answers: questions.map((q, i) => (c[i] ? { id: q.id, selected: p[i]!, custom: c[i] } : { id: q.id, selected: p[i]! })),
+    })
+
+  const pick = (index: number, label: string) => {
+    const question = questions[index]!
+    const current = picks[index]!
+    const nextSet = question.multiSelect ? (current.includes(label) ? current.filter(l => l !== label) : [...current, label]) : [label]
+    const next = picks.map((p, i) => (i === index ? nextSet : p))
+    setPicks(next)
+    // A single single-choice question answers on click.
+    if (!question.multiSelect && questions.length === 1 && !customs[index]) send(next, customs)
+  }
+
+  return (
+    <div className="row" title={title}>
+      <CardShell item={item} title="需要你选择" binding={ctx.binding}>
+        {questions.map((question, index) => {
+          const previous = given.find(a => a.id === question.id)
+          return (
+            <div className="question" key={question.id}>
+              {question.header && <div className="question-header">{question.header}</div>}
+              <div className="question-text">{question.question}</div>
+              {question.detail && <div className="question-detail">{question.detail}</div>}
+              <div className="options">
+                {(question.options ?? []).map(option => {
+                  const selected = live ? picks[index]!.includes(option.label) : Boolean(previous?.selected?.includes(option.label))
+                  return (
+                    <button key={option.label} type="button" className={`option${selected ? ' selected' : ''}`} disabled={!live} onClick={() => pick(index, option.label)}>
+                      <span className="option-label">{option.label}</span>
+                      {option.description && <span className="option-description">{option.description}</span>}
+                    </button>
+                  )
+                })}
+              </div>
+              {live ? (
+                <input
+                  className="custom"
+                  placeholder={question.options?.length ? '或者输入别的回答…' : '输入你的回答…'}
+                  value={customs[index]}
+                  onChange={event => setCustoms(customs.map((c, i) => (i === index ? event.target.value : c)))}
+                  onKeyDown={event => {
+                    if (event.key === 'Enter' && !event.nativeEvent.isComposing && ready()) send()
+                  }}
+                />
+              ) : (
+                previous?.custom && <div className="custom-answer">回答：{previous.custom}</div>
+              )}
+            </div>
+          )
+        })}
+        {live && (
+          <div className="card-actions">
+            <button type="button" className="ghost" onClick={() => ctx.onAnswer(card.id, { action: 'cancel' })}>
+              跳过
+            </button>
+            <button type="button" className="primary" disabled={!ready()} onClick={() => send()}>
+              提交
+            </button>
+          </div>
+        )}
+      </CardShell>
+    </div>
+  )
+}
+
+/** The email an approval card asks about, laid out like an email. */
+function EmailPreview({ args }: { args: Args }) {
+  return (
+    <div className="email-preview">
+      <dl>
+        {emailFields(args).map(([k, v]) => [<dt key={`${k}-t`}>{k}</dt>, <dd key={`${k}-d`}>{v}</dd>])}
+      </dl>
+      <pre className="email-body">{args.body || '（正文为空）'}</pre>
+    </div>
+  )
+}
+
+const ALLOW_LABELS: Record<string, string> = { gmail_send: '发送', gmail_draft: '存草稿', gmail_trash: '删除' }
+
+function ApprovalCard({ item, ctx, title }: { item: CardItem; ctx: ItemContext; title: string }) {
+  const card = item.card
+  if (card.kind !== 'approval') return null
+  const tool = card.toolName
+  const args = parseArgs(card.args)
+  // Circle's connector tools ask in plain words ("移到垃圾箱：「…」"); Auto review's reasons are English.
+  const ownReason = Boolean(tool?.startsWith('gmail_') && card.reason && !card.reason.startsWith('Auto review'))
+  return (
+    <div className="row" title={title}>
+      <CardShell item={item} title="需要你批准" extraClass="approval" binding={ctx.binding}>
+        <div className="approval-tool">{toolLabel(tool)}</div>
+        {EMAIL_TOOLS.has(tool) && card.args ? (
+          <EmailPreview args={args} />
+        ) : ownReason ? (
+          <div className="approval-summary">{card.reason}</div>
+        ) : card.args ? (
+          <pre className="tool-args approval-args">{argsText(tool, args)}</pre>
+        ) : null}
+        {card.reason && !ownReason && <div className="approval-reason">{card.reason}</div>}
+        {item.status === 'open' && (
+          <div className="card-actions">
+            <button type="button" className="ghost" onClick={() => ctx.onAnswer(card.id, { action: 'reject' })}>
+              拒绝
+            </button>
+            <button type="button" className="primary" onClick={() => ctx.onAnswer(card.id, { action: 'allow' })}>
+              {ALLOW_LABELS[tool] ?? '允许这一次'}
+            </button>
+          </div>
+        )}
+      </CardShell>
+    </div>
+  )
+}

@@ -7,4 +7,3 @@ __pycache__/
 
 # desktop build output
 desktop/release/
-desktop/renderer/vendor/

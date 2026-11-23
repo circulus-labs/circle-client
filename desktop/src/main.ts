@@ -189,7 +189,7 @@ function createWindow(): void {
   window.on('closed', () => {
     window = null
   })
-  void window.loadFile(join(here, '../renderer/index.html'))
+  void window.loadFile(join(here, 'renderer/index.html'))
 }
 
 if (!app.requestSingleInstanceLock()) app.exit(0)

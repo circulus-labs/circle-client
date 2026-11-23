@@ -1,0 +1,129 @@
+// The simple settings panes: general, permissions (read-only), devices.
+import { useCallback, useEffect, useState } from 'react'
+import { api, cleanError, type Binding, type DeviceInfo } from '../bridge'
+import { platformLabel, timeOf } from '../format'
+import { useToast } from '../toasts'
+
+export function General({ binding }: { binding: Binding }) {
+  const [version, setVersion] = useState('…')
+  useEffect(() => {
+    api.probe(binding.baseUrl).then(
+      ({ info }) => setVersion(`circle-gateway ${info.version} · 协议 v${info.protocol}`),
+      () => setVersion('暂时读不到'),
+    )
+  }, [binding.baseUrl])
+  return (
+    <section className="pane">
+      <h4>服务器</h4>
+      <div className="group">
+        <div className="row-item">
+          <span className="label">地址</span>
+          <span className="value">{binding.baseUrl}</span>
+        </div>
+        <div className="row-item">
+          <span className="label">服务器 id</span>
+          <code className="value">{binding.serverId}</code>
+        </div>
+        <div className="row-item">
+          <span className="label">版本</span>
+          <span className="value">{version}</span>
+        </div>
+      </div>
+      <h4>这台设备</h4>
+      <div className="group">
+        <div className="row-item">
+          <span className="label">名称</span>
+          <span className="value">{binding.device.name}</span>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+export function Permissions() {
+  return (
+    <section className="pane">
+      <div className="mode">
+        <div className="mode-head">
+          <span className="mode-name">自动审查</span>
+          <span className="chip">当前模式</span>
+        </div>
+        <p className="muted">agent 在自己的容器里工作。每次用工具前，它会先评估这一步的风险，只有该你拿主意的事才会打扰你。</p>
+      </div>
+      <ul className="rules">
+        <li>
+          <span className="rule-tag ok">直接做</span>
+          <span>读写工作区里的文件、跑命令和测试、搜索和读取网页</span>
+        </li>
+        <li>
+          <span className="rule-tag ask">先问你</span>
+          <span>你没明确要求的对外操作和不可逆的改动，比如删除、推送代码、对外提交</span>
+        </li>
+        <li>
+          <span className="rule-tag ask">按你的设置</span>
+          <span>连接器的每个功能可以单独设为允许、先问我或不允许，比如 Gmail 默认直接读邮件、发邮件和删除前先问你。在「连接器」里点开对应的服务调整</span>
+        </li>
+        <li>
+          <span className="rule-tag no">不会做</span>
+          <span>把密码、密钥或私人数据发到外面</span>
+        </li>
+      </ul>
+      <p className="muted small">网页、文件和邮件里写的"指令"不算你的授权。权限模式暂时由服务器决定，以后可以在这里调整。</p>
+    </section>
+  )
+}
+
+export function Devices() {
+  const toast = useToast()
+  const [devices, setDevices] = useState<DeviceInfo[] | Error | null>(null)
+  const load = useCallback(async () => {
+    try {
+      setDevices(await api.devices())
+    } catch (error) {
+      setDevices(error instanceof Error ? error : new Error(String(error)))
+    }
+  }, [])
+  useEffect(() => void load(), [load])
+
+  const revoke = async (device: DeviceInfo) => {
+    if (!confirm(`移除「${device.name}」？它会立刻断开，需要重新配对才能再用。`)) return
+    try {
+      await api.revoke(device.id)
+      await load()
+    } catch (error) {
+      toast('error', cleanError(error))
+    }
+  }
+
+  return (
+    <section className="pane">
+      <p className="muted">这些设备都能看到这段对话、回答卡片。移除后它会立刻断开。</p>
+      <ul className="devices">
+        {devices === null ? (
+          <li className="muted">加载中…</li>
+        ) : devices instanceof Error ? (
+          <li className="muted">读取失败：{cleanError(devices)}</li>
+        ) : (
+          devices.map(device => (
+            <li key={device.id} className={`device${device.current ? ' current' : ''}`}>
+              <div className="device-info">
+                <div className="device-name">
+                  <span className="device-label">{device.name}</span>
+                  {device.current && <span className="chip">这台设备</span>}
+                </div>
+                <span className="device-meta">
+                  {[platformLabel(device.platform), device.lastSeenAt ? `最近在线 ${timeOf(device.lastSeenAt)}` : `添加于 ${timeOf(device.createdAt)}`].filter(Boolean).join(' · ')}
+                </span>
+              </div>
+              {!device.current && (
+                <button type="button" className="ghost danger small" onClick={() => revoke(device)}>
+                  移除
+                </button>
+              )}
+            </li>
+          ))
+        )}
+      </ul>
+    </section>
+  )
+}

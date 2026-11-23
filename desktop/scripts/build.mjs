@@ -2,10 +2,10 @@
 //   dist/main.js       the main process with @circle/client-core, @circle/protocol and ws
 //                      bundled in, so the packaged app needs no node_modules (core and
 //                      protocol are linked from sibling folders and would not survive packaging)
-//   renderer/vendor/   marked and DOMPurify, copied from node_modules for the page
+//   dist/renderer/     the page (React + TypeScript), built by Vite from renderer/
 // Type checking stays with `tsc` (pnpm test).
 import { build } from 'esbuild'
-import { copyFileSync, mkdirSync } from 'node:fs'
+import { build as buildPage } from 'vite'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -26,10 +26,5 @@ await build({
   logLevel: 'warning',
 })
 
-const vendor = join(root, 'renderer/vendor')
-mkdirSync(vendor, { recursive: true })
-// The package folders themselves: neither package's "exports" lists these files.
-const packageDir = name => join(root, 'node_modules', name)
-copyFileSync(join(packageDir('marked'), 'lib/marked.umd.js'), join(vendor, 'marked.umd.js'))
-copyFileSync(join(packageDir('dompurify'), 'dist/purify.min.js'), join(vendor, 'purify.min.js'))
-console.log('built dist/main.js and renderer/vendor/')
+await buildPage({ configFile: join(root, 'renderer/vite.config.ts'), logLevel: 'warn' })
+console.log('built dist/main.js and dist/renderer/')

@@ -24,14 +24,14 @@ circle-gateway/protocol     @circle/protocol      协议类型、常量、解析
 circle-client/core          @circle/client-core   平台无关：连接、历史缓存、发件箱、附件上传
         ▲  link:../core
 circle-client/desktop       circle-desktop        Electron：主进程 + preload + 页面
-                              + ws（主进程的 WebSocket）
-                              + marked、DOMPurify（页面渲染 Markdown）
+                              主进程：core + ws（WebSocket）
+                              页面：React + TypeScript + marked、DOMPurify（Markdown），Vite 构建
 ```
 
 - 三个包都不发布到 npm，靠 pnpm 的 `link:` 互相引用，所以本地开发要按 protocol → core → desktop 的顺序构建，并且 circle-gateway 要和 circle-client 放在同一个父目录下。
 - `@circle/protocol` 放在 circle-gateway 里，因为网关是协议的维护方；客户端只读不改。改协议要同时看两个 repo。
 - `dev-desktop/` 是独立的测试工具，不依赖上面任何一个包。
-- 打包时 desktop 不带 `node_modules`：`scripts/build.mjs` 用 esbuild 把主进程连同 core、protocol、ws 打成一个 `dist/main.js`，marked 和 DOMPurify 拷到 `renderer/vendor/`。所以 desktop 的依赖全部是 devDependencies。见 [desktop/README.md](desktop/README.md) 的「打包和发布」。
+- 打包时 desktop 不带 `node_modules`：`scripts/build.mjs` 用 esbuild 把主进程连同 core、protocol、ws 打成一个 `dist/main.js`，用 Vite 把页面打成 `dist/renderer/`。所以 desktop 的依赖全部是 devDependencies。见 [desktop/README.md](desktop/README.md) 的「打包和发布」。
 
 ## 设计文档
 
@@ -43,6 +43,6 @@ circle-client/desktop       circle-desktop        Electron：主进程 + preload
 
 ## 待定
 
-- **UI 框架**：desktop 的页面暂时用原生 JS 写；Web 和移动端用什么（React、React Native、Flutter……）待团队决定，定了之后 desktop 的页面可以一起换
+- **UI 框架**：desktop 的页面用 React + TypeScript（2026-11-23 决定）。页面只通过 `renderer/src/bridge.ts` 里的 `CircleBridge` 接口和外壳说话，所以以后换成 Tauri 或者做浏览器版，只需要换外壳和这个接口的实现。移动端用 React Native 还是 Tauri 的移动端待定
 - 设计系统和视觉风格（桌面端现在是"圆"的外观：圆形 / 胶囊按钮、悬浮的输入框）
 - 安装包签名：macOS 要 Apple Developer 账号（签名 + 公证），Windows 要代码签名证书；现在发布的安装包都没签

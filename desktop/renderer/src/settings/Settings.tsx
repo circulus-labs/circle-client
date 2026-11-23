@@ -1,0 +1,76 @@
+// Settings dialog: a left nav and one pane at a time.
+import { useEffect, useRef, useState } from 'react'
+import type { Binding } from '../bridge'
+import { CloseIcon, BackIcon, NavIcons } from '../icons'
+import { Connectors, type ConnectorsHead } from './Connectors'
+import { Devices, General, Permissions } from './panes'
+
+type Pane = 'general' | 'connectors' | 'permissions' | 'devices'
+const PANES: Array<{ id: Pane; title: string }> = [
+  { id: 'general', title: '通用' },
+  { id: 'connectors', title: '连接器' },
+  { id: 'permissions', title: '权限' },
+  { id: 'devices', title: '设备' },
+]
+
+export function Settings({ open, binding, onClose, onSignOut }: { open: boolean; binding: Binding; onClose: () => void; onSignOut: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const [pane, setPane] = useState<Pane>('general')
+  // The connectors pane can open one connector's page; it reports its title and a way back.
+  const [head, setHead] = useState<ConnectorsHead | null>(null)
+
+  useEffect(() => {
+    const dialog = ref.current!
+    if (open && !dialog.open) {
+      dialog.showModal()
+      // showModal focuses the first nav item and Chromium draws its focus ring; start on the dialog instead.
+      dialog.focus()
+    } else if (!open && dialog.open) dialog.close()
+  }, [open])
+
+  const signOut = async () => {
+    if (!confirm('退出这台设备？服务器上会移除它，本机的对话缓存也会清掉。agent 里的对话不受影响。')) return
+    onSignOut()
+  }
+
+  const detail = pane === 'connectors' && head !== null
+  return (
+    <dialog ref={ref} className="settings" aria-labelledby="settings-title" tabIndex={-1} onClose={onClose}>
+      <nav className="settings-nav" aria-label="设置分类">
+        <h2 id="settings-title">设置</h2>
+        {PANES.map(p => (
+          <button key={p.id} type="button" className="nav-item" aria-current={pane === p.id ? 'page' : undefined} onClick={() => setPane(p.id)}>
+            {NavIcons[p.id]}
+            <span>{p.title}</span>
+          </button>
+        ))}
+        <span className="spacer" />
+        <button type="button" className="nav-item danger" onClick={signOut}>
+          {NavIcons.signOut}
+          <span>退出</span>
+        </button>
+      </nav>
+
+      <div className="settings-main">
+        <header className="pane-head">
+          <div className="pane-title">
+            {detail && (
+              <button type="button" className="icon back" aria-label="返回连接器列表" title="返回" onClick={head.back}>
+                <BackIcon />
+              </button>
+            )}
+            <h3>{detail ? head.title : PANES.find(p => p.id === pane)!.title}</h3>
+          </div>
+          <button type="button" className="icon close" aria-label="关闭设置" title="关闭" onClick={onClose}>
+            <CloseIcon />
+          </button>
+        </header>
+        {open && pane === 'general' && <General binding={binding} />}
+        {/* Always mounted, so a pending authorization keeps polling while you look elsewhere. */}
+        <Connectors active={open && pane === 'connectors'} onHead={setHead} />
+        {open && pane === 'permissions' && <Permissions />}
+        {open && pane === 'devices' && <Devices />}
+      </div>
+    </dialog>
+  )
+}
