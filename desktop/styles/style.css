@@ -229,6 +229,14 @@ body[data-platform='macos'] .topbar {
 
 /* ---------- conversation ---------- */
 
+/* The list plus the composer floating over its bottom edge. */
+.chat {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
 main {
   flex: 1;
   min-height: 0;
@@ -586,6 +594,56 @@ dialog input:not([type='checkbox']) {
 
 /* ---------- composer ---------- */
 
+/* Pinned over the bottom of the list. Transparent, so messages show around the composer;
+   only the strip under it (the hint) is solid, so text never runs behind the hint line. */
+.dock {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
+  pointer-events: none;
+  background: linear-gradient(to bottom, transparent calc(100% - 64px), var(--bg) calc(100% - 46px));
+}
+.dock > * {
+  pointer-events: auto;
+}
+
+/* Back to the newest message: a round button centered just above the composer. */
+.jump {
+  position: absolute;
+  left: 50%;
+  top: -52px;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-float);
+  opacity: 0;
+  transform: translate(-50%, 8px);
+  transition: opacity 0.15s, transform 0.15s;
+  pointer-events: none;
+}
+.jump.shown {
+  opacity: 1;
+  transform: translate(-50%, 0);
+  pointer-events: auto;
+}
+.jump:hover {
+  background: var(--surface-2);
+}
+.jump svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 /* A rounded panel floating over the page: no border, a soft shadow on every side. */
 .composer {
   display: flex;
@@ -593,7 +651,7 @@ dialog input:not([type='checkbox']) {
   gap: 8px;
   width: calc(100% - 32px);
   max-width: 760px;
-  margin: 10px auto 0;
+  margin: 0 auto;
   padding: 8px;
   border: none;
   border-radius: 28px;
@@ -659,7 +717,7 @@ dialog input:not([type='checkbox']) {
   color: var(--send-idle-text);
 }
 .hint {
-  padding: 8px 16px 12px;
+  padding: 6px 16px 10px;
   text-align: center;
   font-size: 11px;
   color: var(--muted);

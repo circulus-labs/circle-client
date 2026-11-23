@@ -21,6 +21,12 @@ export const ArrowUpIcon = () => (
   </svg>
 )
 
+export const ArrowDownIcon = () => (
+  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+    <path d="M12 5v14M5.5 12.5 12 19l6.5-6.5" />
+  </svg>
+)
+
 export const StopIcon = () => (
   <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
     <rect x="6" y="6" width="12" height="12" rx="3" fill="currentColor" />

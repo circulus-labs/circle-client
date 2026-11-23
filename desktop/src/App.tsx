@@ -93,8 +93,7 @@ export function App() {
       ) : (
         <>
           <Banner status={status} />
-          <Conversation items={state.items} ctx={ctx} running={running} follow={follow} />
-          <Composer running={running} canDrop={!settingsOpen} onStop={onStop} />
+          <Conversation items={state.items} ctx={ctx} running={running} follow={follow} dock={<Composer running={running} canDrop={!settingsOpen} onStop={onStop} />} />
           <Settings
             open={settingsOpen}
             binding={binding}
