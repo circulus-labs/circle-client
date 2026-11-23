@@ -25,6 +25,11 @@
   --shadow-float: 0 0 0 1px rgb(0 0 0 / 0.03), 0 2px 6px rgb(0 0 0 / 0.04), 0 10px 36px rgb(0 0 0 / 0.09);
   --send-idle: #d6d6d2;
   --send-idle-text: #ffffff;
+  /* The composer's own surfaces. In light they match the page's; in dark the composer is
+     lifted well above the background (like a raised field), so it reads at a glance. */
+  --composer-bg: var(--surface);
+  --composer-raised: var(--surface-2);
+  --composer-border: var(--border);
   color-scheme: light;
 }
 
@@ -50,8 +55,11 @@
     --code-bg: #222226;
     --shadow: 0 1px 2px rgb(0 0 0 / 0.3);
     --shadow-float: 0 0 0 1px rgb(255 255 255 / 0.05), 0 2px 6px rgb(0 0 0 / 0.3), 0 12px 40px rgb(0 0 0 / 0.45);
-    --send-idle: #2c2c31;
-    --send-idle-text: #6b6b70;
+    --send-idle: #46464c;
+    --send-idle-text: #8e8e94;
+    --composer-bg: #2e2e32;
+    --composer-raised: #3a3a3f;
+    --composer-border: #404046;
     color-scheme: dark;
   }
 }
@@ -655,6 +663,10 @@ dialog input:not([type='checkbox']) {
   padding: 8px;
   border: none;
   border-radius: 28px;
+  /* Re-point the surface tokens so everything inside (tiles, stop, hover) sits on the composer. */
+  --surface: var(--composer-bg);
+  --surface-2: var(--composer-raised);
+  --border: var(--composer-border);
   background: var(--surface);
   box-shadow: var(--shadow-float);
 }
