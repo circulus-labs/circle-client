@@ -1,16 +1,16 @@
 {
   "compilerOptions": {
     "target": "ES2023",
-    "module": "NodeNext",
-    "moduleResolution": "NodeNext",
-    "lib": ["ES2023", "DOM"],
-    "types": ["node"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "types": ["vite/client"],
     "strict": true,
-    "sourceMap": true,
+    "noEmit": true,
     "skipLibCheck": true,
     "verbatimModuleSyntax": true,
-    "rootDir": "src",
-    "outDir": "dist"
+    "isolatedModules": true
   },
-  "include": ["src/**/*.ts"]
+  "include": ["src", "vite.config.ts"]
 }

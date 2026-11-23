@@ -6,7 +6,7 @@
 
 ## 1. 结论先行
 
-1. **正式客户端只和网关说话**（Circle 客户端协议），不再直连 agent-host。直连只留给 `dev-desktop` 这个测试工具。
+1. **正式客户端只和网关说话**（Circle 客户端协议），不再直连 agent-host。（以前直连 agent-host 的测试工具 `dev-desktop` 已经删掉；调试 agent-host 用 circle-agent 的 `probe`。）
 2. **自部署也带网关**（已确定）：自部署 = `docker compose` 起 agent 容器 + 一个单用户模式的 circle-gateway，两者是独立的服务。这样无论云还是自部署，客户端的连接代码都是同一套。网关和容器怎么摆、谁连谁，见 [circle-docs/deployment.md](../../circle-docs/deployment.md)。
 3. **每台设备有自己的凭证**，由服务端（云上是 circle-server，自部署是网关）登记、可以单独吊销。客户端只保存"我这台设备"的凭证。
 4. **对话历史以服务端为准**，客户端本地只是缓存。
@@ -31,20 +31,19 @@
 ```
 circle-client/
   core/        平台无关的 TypeScript：协议客户端、连接状态机、历史缓存合并、配置迁移
-  desktop/     Electron。core 跑在主进程，凭证不进页面
+  desktop/     Tauri 2。core 跑在页面里，原生能力（钥匙串、文件、HTTP、WebSocket）由 Rust 插件提供
   web/         浏览器。core 跑在页面里
-  ios/ android/  以后再说（见第 9 节）
-  dev-desktop/ 现有的测试工具，直连 agent-host，不迁移到 core
+  ios/ android/  以后用 desktop/ 的 Tauri 工程出（Tauri 2 支持移动端），见第 9 节
 ```
 
 core 不直接访问存储和网络，平台通过适配器把这些能力提供给它：
 
 | 适配器 | desktop | Web | iOS / iPadOS | Android |
 |---|---|---|---|---|
-| `SecretStore`（设备凭证） | `safeStorage`（钥匙串 / DPAPI / libsecret） | 不存：用 HttpOnly cookie，由网关签发 | Keychain | Keystore |
-| `KeyValueStore`（配置） | `userData/config.json` | `localStorage` | `UserDefaults` / 文件 | `DataStore` |
-| `CacheStore`（历史缓存） | `userData/cache/` 下的文件 | IndexedDB | 文件 / SQLite | 文件 / SQLite |
-| 网络 | Node `ws` | 浏览器 `WebSocket` | 平台 WebSocket | 平台 WebSocket |
+| `SecretStore`（设备凭证） | 系统钥匙串（Keychain / 凭据管理器 / Secret Service，Rust 的 keyring） | 不存：用 HttpOnly cookie，由网关签发 | Keychain | Keystore |
+| `KeyValueStore`（配置） | 应用数据目录下的 `kv/config.json` | `localStorage` | `UserDefaults` / 文件 | `DataStore` |
+| `CacheStore`（历史缓存） | 应用数据目录下 `cache/` 里的文件 | IndexedDB | 文件 / SQLite | 文件 / SQLite |
+| 网络 | Tauri 的 http / websocket 插件（请求从 Rust 发出） | 浏览器 `WebSocket` | 平台 WebSocket | 平台 WebSocket |
 
 所以下面的数据结构是**跨平台的规范**：TypeScript 客户端直接共用 core；如果移动端以后用原生语言写，就按同一份规范实现。
 

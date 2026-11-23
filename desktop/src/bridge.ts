@@ -1,0 +1,67 @@
+// The only way the UI talks to the platform. The Tauri shell (shell.ts) implements it on top
+// of @circle/client-core; another shell (a browser build, mobile) only has to provide the same
+// shape. Components import `api` and never touch Tauri or core directly.
+import type {
+  Attachment,
+  Binding,
+  CardResponse,
+  ConnectionStatus,
+  ConnectorInfo,
+  ConnectResponse,
+  DeviceInfo,
+  InfoResponse,
+  TimelineItem,
+  ToolPolicy,
+} from '@circle/client-core'
+
+export type { Attachment, Binding, CardResponse, ConnectionStatus, ConnectorInfo, DeviceInfo, InfoResponse, TimelineItem, ToolPolicy }
+
+export interface AppState {
+  status: ConnectionStatus
+  binding: Binding | null
+  items: TimelineItem[]
+  defaults: { address: string; deviceName: string }
+}
+
+export interface Toast {
+  level: 'info' | 'warning' | 'error'
+  text: string
+}
+
+type Unsubscribe = () => void
+
+export interface CircleBridge {
+  platform: string
+  state(): Promise<AppState>
+  probe(address: string): Promise<{ baseUrl: string; info: InfoResponse; insecure: boolean }>
+  pair(address: string, code: string, name: string): Promise<AppState>
+  send(text: string, attachments: Attachment[]): Promise<string>
+  upload(data: ArrayBuffer, name: string, type: string): Promise<Attachment>
+  attachment(id: string): Promise<{ data: ArrayBuffer; mimeType: string }>
+  saveAttachment(id: string, name: string): Promise<boolean>
+  answer(cardId: string, response: CardResponse): Promise<void>
+  abort(): Promise<void>
+  devices(): Promise<DeviceInfo[]>
+  revoke(id: string): Promise<void>
+  connectors(): Promise<ConnectorInfo[]>
+  connect(id: string): Promise<ConnectResponse>
+  disconnect(id: string): Promise<void>
+  setToolPolicy(id: string, tool: string, policy: ToolPolicy): Promise<ConnectorInfo>
+  signOut(): Promise<AppState>
+  reconnect(): Promise<void>
+  onStatus(callback: (status: ConnectionStatus) => void): Unsubscribe
+  onItems(callback: (items: TimelineItem[]) => void): Unsubscribe
+  onReset(callback: (items: TimelineItem[]) => void): Unsubscribe
+  onToast(callback: (toast: Toast) => void): Unsubscribe
+  onBinding(callback: (binding: Binding | null) => void): Unsubscribe
+}
+
+/** Set once at startup by installBridge(), before the UI renders. */
+export let api: CircleBridge
+
+export function installBridge(bridge: CircleBridge): void {
+  api = bridge
+}
+
+/** The message of an error (Tauri commands reject with plain strings). */
+export const cleanError = (error: unknown): string => String((error as Error)?.message ?? error).replace(/^Error: /, '')

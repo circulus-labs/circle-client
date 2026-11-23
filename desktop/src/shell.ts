@@ -1,0 +1,193 @@
+// The Tauri shell: runs @circle/client-core in the page and implements CircleBridge on top of
+// it. Native pieces come from the Rust side (src-tauri): JSON files for configuration and the
+// history cache, the OS keychain for the device credential, and the HTTP / WebSocket plugins,
+// whose requests go out from Rust (no CORS, no mixed-content blocking, and the WebSocket can
+// send `Authorization: Bearer` like the other native clients).
+//
+// Another shell (a browser build, mobile) implements the same CircleBridge.
+import { CircleClient, type Platform, type TimelineItem } from '@circle/client-core'
+import { invoke } from '@tauri-apps/api/core'
+import { fetch as nativeFetch } from '@tauri-apps/plugin-http'
+import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification'
+import { openUrl } from '@tauri-apps/plugin-opener'
+import NativeSocket, { type Message } from '@tauri-apps/plugin-websocket'
+import type { AppState, CircleBridge } from './bridge'
+
+interface AppInfo {
+  platform: string
+  version: string
+  defaultAddress: string
+  defaultDeviceName: string
+}
+
+const store = (scope: 'kv' | 'cache') => ({
+  get: async <T>(key: string) => ((await invoke<T | null>('store_get', { scope, key })) ?? undefined) as T | undefined,
+  set: async <T>(key: string, value: T) => void (await invoke('store_set', { scope, key, value })),
+  delete: async (key: string) => void (await invoke('store_delete', { scope, key })),
+})
+
+/**
+ * The browser WebSocket shape core expects (readyState, onopen/onmessage/onclose/onerror,
+ * send, close), over the native WebSocket plugin.
+ */
+class BridgedSocket {
+  readyState = 0
+  onopen: ((event: unknown) => void) | null = null
+  onmessage: ((event: { data: string }) => void) | null = null
+  onclose: ((event: { code: number; reason: string }) => void) | null = null
+  onerror: ((event: unknown) => void) | null = null
+  private socket: NativeSocket | undefined
+  private abandoned = false
+
+  constructor(url: string, token: string) {
+    NativeSocket.connect(url, { headers: { Authorization: `Bearer ${token}` } }).then(
+      socket => {
+        if (this.abandoned) return void socket.disconnect().catch(() => {})
+        this.socket = socket
+        this.readyState = 1
+        socket.addListener((message: Message) => {
+          if (message.type === 'Text') this.onmessage?.({ data: message.data })
+          // A failed stream also arrives as Close.
+          else if (message.type === 'Close') this.finish(message.data?.code ?? 1006, message.data?.reason ?? '')
+        })
+        this.onopen?.({})
+      },
+      error => {
+        // Handshake refused (e.g. 401) or nothing listening.
+        this.onerror?.(error)
+        this.finish(1006, String(error))
+      },
+    )
+  }
+
+  send(data: string): void {
+    if (this.readyState === 1) void this.socket?.send(data).catch(() => this.finish(1006, 'send failed'))
+  }
+
+  close(code = 1000, reason = ''): void {
+    if (!this.socket) this.abandoned = true
+    else void this.socket.send({ type: 'Close', data: { code, reason } }).catch(() => {}).finally(() => this.socket?.disconnect().catch(() => {}))
+    this.finish(code, reason)
+  }
+
+  private finish(code: number, reason: string): void {
+    if (this.readyState === 3) return
+    this.readyState = 3
+    this.onclose?.({ code, reason })
+  }
+}
+
+export async function createShell(): Promise<CircleBridge> {
+  const info = await invoke<AppInfo>('app_info')
+  const platform: Platform = {
+    kv: store('kv'),
+    cache: store('cache'),
+    secrets: {
+      get: async key => (await invoke<string | null>('secret_get', { key })) ?? undefined,
+      set: async (key, value) => void (await invoke('secret_set', { key, value })),
+      delete: async key => void (await invoke('secret_delete', { key })),
+    },
+    openSocket: (url, token) => new BridgedSocket(url, token) as unknown as WebSocket,
+    fetch: nativeFetch as typeof fetch,
+    client: { name: 'circle-desktop', version: info.version, platform: info.platform === 'macos' ? 'macos' : info.platform },
+  }
+  const client = new CircleClient(platform)
+
+  const state = (): AppState => ({
+    status: client.status,
+    binding: client.binding,
+    items: client.items(),
+    defaults: { address: info.defaultAddress, deviceName: info.defaultDeviceName },
+  })
+
+  // ---- attention: system notifications while the window is in the background, dock badge
+  let mayNotify: boolean | undefined
+  const notify = async (items: TimelineItem[]) => {
+    if (document.hasFocus()) return
+    mayNotify ??= (await isPermissionGranted()) || (await requestPermission()) === 'granted'
+    if (!mayNotify) return
+    for (const item of items) {
+      let body: string | undefined
+      if (item.kind === 'card' && item.status === 'open') {
+        body = item.card.kind === 'approval' ? `需要你批准：${approvalSubject(item.card.toolName, item.card.args)}` : (item.card.questions[0]?.question ?? '需要你选择')
+      } else if (item.kind === 'assistant' && Date.now() - item.time < 10_000) {
+        body = item.text.slice(0, 140)
+      }
+      if (body) sendNotification({ title: 'Circle', body })
+    }
+  }
+  const updateBadge = () => void invoke('set_badge', { count: client.items().filter(i => i.kind === 'card' && i.status === 'open').length }).catch(() => {})
+  client.on('items', items => {
+    void notify(items).catch(() => {})
+    updateBadge()
+  })
+  client.on('reset', updateBadge)
+
+  // After sleep or a network change the socket may be dead without anyone noticing yet.
+  window.addEventListener('online', () => client.reconnectNow())
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') client.reconnectNow()
+  })
+
+  // Links in replies open in the system browser, never in the app window.
+  document.addEventListener('click', event => {
+    const link = (event.target as HTMLElement | null)?.closest?.('a[href]') as HTMLAnchorElement | null
+    if (!link) return
+    event.preventDefault()
+    if (/^(https?|mailto):/.test(link.href)) void openUrl(link.href)
+  })
+
+  await client.start()
+
+  return {
+    platform: info.platform,
+    state: async () => state(),
+    probe: address => client.probe(address),
+    pair: async (address, code, name) => {
+      await client.pair(address, code, name)
+      return state()
+    },
+    send: async (text, attachments) => client.send(text, attachments),
+    upload: (data, name, type) => client.uploadAttachment(new Uint8Array(data), name, type),
+    attachment: id => client.attachmentData(id),
+    saveAttachment: async (id, name) => {
+      const { data } = await client.attachmentData(id)
+      return invoke<boolean>('save_attachment', new Uint8Array(data), { headers: { 'x-name': encodeURIComponent(name) } })
+    },
+    answer: async (cardId, response) => client.answer(cardId, response),
+    abort: async () => client.abort(),
+    devices: () => client.devices(),
+    revoke: id => client.revoke(id),
+    connectors: () => client.connectors(),
+    connect: async id => {
+      const started = await client.connectConnector(id)
+      // Only ever hand the system browser an https consent page from the server.
+      if (new URL(started.url).protocol !== 'https:') throw new Error('服务器给的授权地址不安全，没有打开。')
+      await openUrl(started.url)
+      return started
+    },
+    disconnect: id => client.disconnectConnector(id),
+    setToolPolicy: (id, tool, policy) => client.setToolPolicy(id, tool, policy),
+    signOut: async () => {
+      await client.signOut()
+      return state()
+    },
+    reconnect: async () => client.reconnectNow(),
+    onStatus: callback => client.on('status', callback),
+    onItems: callback => client.on('items', callback),
+    onReset: callback => client.on('reset', callback),
+    onToast: callback => client.on('toast', callback),
+    onBinding: callback => client.on('binding', callback),
+  }
+}
+
+/** The command for a bash approval, else the tool name. */
+function approvalSubject(toolName: string, args: string | undefined): string {
+  try {
+    const parsed = JSON.parse(args ?? '{}')
+    if (toolName === 'bash' && typeof parsed?.command === 'string') return parsed.command.slice(0, 120)
+  } catch {
+    // arguments that are not JSON: fall back to the tool name
+  }
+  return toolName
+}
