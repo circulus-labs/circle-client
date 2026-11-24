@@ -182,6 +182,11 @@ export async function createShell(): Promise<CircleBridge> {
     updateReminder: (id, patch) => client.updateReminder(id, patch),
     deleteReminder: id => client.deleteReminder(id),
     setToolPolicy: (id, tool, policy) => client.setToolPolicy(id, tool, policy),
+    settings: () => client.settings(),
+    updateSettings: patch => client.updateSettings(patch),
+    setCredential: (name, value) => client.setCredential(name, value),
+    deleteCredential: name => client.deleteCredential(name),
+    models: () => client.models(),
     signOut: async () => {
       await client.signOut()
       return state()
@@ -194,6 +199,7 @@ export async function createShell(): Promise<CircleBridge> {
     onBinding: callback => client.on('binding', callback),
     onFeatures: callback => client.on('features', callback),
     onReminders: callback => client.on('reminders', callback),
+    onSettings: callback => client.on('settings', callback),
   }
 }
 

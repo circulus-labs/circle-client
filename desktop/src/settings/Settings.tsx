@@ -3,11 +3,13 @@ import { useEffect, useRef, useState } from 'react'
 import type { Binding } from '../bridge'
 import { CloseIcon, BackIcon, NavIcons } from '../icons'
 import { Connectors, type ConnectorsHead } from './Connectors'
+import { Models } from './Models'
 import { Devices, General, Permissions } from './panes'
 
-type Pane = 'general' | 'connectors' | 'permissions' | 'devices'
+type Pane = 'general' | 'models' | 'connectors' | 'permissions' | 'devices'
 const PANES: Array<{ id: Pane; title: string }> = [
   { id: 'general', title: '通用' },
+  { id: 'models', title: '模型' },
   { id: 'connectors', title: '连接器' },
   { id: 'permissions', title: '权限' },
   { id: 'devices', title: '设备' },
@@ -66,6 +68,7 @@ export function Settings({ open, binding, onClose, onSignOut }: { open: boolean;
           </button>
         </header>
         {open && pane === 'general' && <General binding={binding} />}
+        {open && pane === 'models' && <Models active />}
         {/* Always mounted, so a pending authorization keeps polling while you look elsewhere. */}
         <Connectors active={open && pane === 'connectors'} onHead={setHead} />
         {open && pane === 'permissions' && <Permissions />}
