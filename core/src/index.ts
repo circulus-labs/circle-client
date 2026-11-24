@@ -4,3 +4,4 @@ export { CONFIG_KEY, CREDENTIAL_KEY, isInsecureRemote, migrateConfig, normalizeB
 export { Emitter, type CacheStore, type KeyValueStore, type Platform, type SecretStore, type SocketFactory } from './platform.js'
 export { Timeline, type TimelineItem, type TimelineSnapshot } from './timeline.js'
 export type * from '@circle/protocol'
+export { CUSTOM_PROVIDER_APIS, CUSTOM_PROVIDER_ID, REASONING_EFFORTS, customKeyName, parseCustomProvider } from '@circle/protocol'

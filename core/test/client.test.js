@@ -325,9 +325,51 @@ test('reminders: features, the shared list on two devices, rollback, cache, and 
     let cachedFeatures
     again.on('features', f => (cachedFeatures ??= f))
     await again.start()
-    assert.deepEqual(cachedFeatures, ['reminders'])
+    assert.deepEqual(cachedFeatures, ['reminders', 'settings'])
     assert.deepEqual(again.reminders().map(r => r.title), ['Call Mum'])
     again.stop()
+  } finally {
+    mac.stop()
+    phone.stop()
+    agent.close()
+    await gw.stop()
+  }
+})
+
+test('model settings: read, change from one device, the other hears it; keys come back as status only', async () => {
+  const gw = await startGateway()
+  const agent = await fakeAgent(gw, { settings: true })
+  const mac = new CircleClient(memoryPlatform())
+  const phone = new CircleClient(memoryPlatform())
+  try {
+    await mac.start()
+    await mac.pair(gw.http, gw.store.createSetupCode(60_000), 'mac')
+    await phone.start()
+    await phone.pair(gw.http, gw.store.createSetupCode(60_000), 'phone')
+    await until(() => mac.status.phase === 'connected' && mac.status.agent.state === 'idle' && phone.status.phase === 'connected')
+
+    const before = await mac.settings()
+    assert.equal(before.model, 'deepseek/deepseek-flash')
+    const models = await mac.models()
+    assert.ok(models.providers.find(p => p.id === 'openai').models.some(m => m.id === 'gpt-6-luna'))
+
+    const heard = []
+    phone.on('settings', s => heard.push(s))
+    const after = await mac.updateSettings({ revision: before.revision, model: 'openai/gpt-6-luna', reasoning: 'low' })
+    assert.equal(after.model, 'openai/gpt-6-luna')
+    await until(() => heard.some(s => s.model === 'openai/gpt-6-luna'))
+    await until(() => mac.status.phase === 'connected' && mac.status.agent.model === 'openai/gpt-6-luna' && mac.status.agent.state === 'idle')
+
+    // A stale revision is refused with 409.
+    await assert.rejects(phone.updateSettings({ revision: before.revision, model: 'deepseek/deepseek-flash' }), e => e.status === 409)
+
+    const status = await mac.setCredential('OPENAI_API_KEY', 'sk-from-the-client-0123456789')
+    assert.deepEqual(status, { configured: true, source: 'store', hint: '…6789' })
+    assert.equal(agent.state.credentials.OPENAI_API_KEY, 'sk-from-the-client-0123456789')
+    const read = await phone.settings()
+    assert.equal(read.credentials.OPENAI_API_KEY.configured, true)
+    assert.ok(!JSON.stringify(read).includes('sk-from-the-client'))
+    assert.deepEqual(await mac.deleteCredential('OPENAI_API_KEY'), { configured: false })
   } finally {
     mac.stop()
     phone.stop()

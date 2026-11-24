@@ -1,5 +1,23 @@
 // HTTP part of the Circle client protocol (see @circle/protocol and circle-docs/architecture.md).
-import type { Attachment, ConnectorInfo, ConnectResponse, DeviceInfo, HistoryResponse, InfoResponse, PairResponse, Reminder, ReminderInput, RemindersResponse, ToolPolicy, ToolPolicyRequest } from '@circle/protocol'
+import type {
+  Attachment,
+  ConnectorInfo,
+  ConnectResponse,
+  CredentialRequest,
+  CredentialStatus,
+  DeviceInfo,
+  HistoryResponse,
+  InfoResponse,
+  ModelsResponse,
+  PairResponse,
+  Reminder,
+  ReminderInput,
+  RemindersResponse,
+  SettingsPatch,
+  SettingsResponse,
+  ToolPolicy,
+  ToolPolicyRequest,
+} from '@circle/protocol'
 
 export class ApiError extends Error {
   constructor(
@@ -78,6 +96,29 @@ export class GatewayApi {
 
   async deleteReminder(id: string): Promise<void> {
     await this.request('DELETE', `/v1/reminders/${encodeURIComponent(id)}`)
+  }
+
+  settings(): Promise<SettingsResponse> {
+    return this.request('GET', '/v1/settings')
+  }
+
+  /** Rejects with ApiError 409 when another device changed the settings since `patch.revision`. */
+  updateSettings(patch: SettingsPatch): Promise<SettingsResponse> {
+    return this.request('PATCH', '/v1/settings', patch)
+  }
+
+  /** Hands a provider key to the agent through the server; only its status comes back. */
+  setCredential(name: string, value: string): Promise<CredentialStatus> {
+    const body: CredentialRequest = { value }
+    return this.request('PUT', `/v1/settings/credentials/${encodeURIComponent(name)}`, body)
+  }
+
+  deleteCredential(name: string): Promise<CredentialStatus> {
+    return this.request('DELETE', `/v1/settings/credentials/${encodeURIComponent(name)}`)
+  }
+
+  models(): Promise<ModelsResponse> {
+    return this.request('GET', '/v1/models')
   }
 
   history(since: number, limit = 200): Promise<HistoryResponse> {
