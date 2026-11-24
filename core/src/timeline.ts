@@ -1,7 +1,8 @@
 // Folds the gateway's conversation events into what a client draws: one item per message,
-// one per tool call (start and end merged), one per card (open → closed), plus notices.
+// one per tool call (start and end merged), one per card (open → closed), plus notices and
+// reminders that came due.
 // Serializable, so platforms can cache it and redraw instantly on the next start.
-import type { Attachment, Card, CardResponse, ConversationEvent, NoticeCode } from '@circle/protocol'
+import type { Attachment, Card, CardResponse, ConversationEvent, NoticeCode, Reminder } from '@circle/protocol'
 
 export type TimelineItem =
   | {
@@ -37,6 +38,8 @@ export type TimelineItem =
       response?: CardResponse
       answeredBy?: string
     }
+  /** A timed reminder came due (the agent's own message about it follows). */
+  | { key: string; kind: 'reminder'; time: number; reminder: Reminder }
   | {
       key: string
       kind: 'notice'
@@ -174,6 +177,8 @@ export class Timeline {
         if (event.deviceId) item.answeredBy = event.deviceId
         return [item]
       }
+      case 'reminder_due':
+        return [this.push({ key: `e:${event.seq}`, kind: 'reminder', time, reminder: event.reminder })]
       case 'notice':
         return [
           this.push({

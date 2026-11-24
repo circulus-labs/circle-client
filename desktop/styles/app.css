@@ -3,10 +3,12 @@
 
 :root {
   --warn-soft: #f5edda;
+  --check-ring: #b5b5b1;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --warn-soft: #3a3121;
+    --check-ring: #5c5c62;
   }
 }
 
@@ -70,6 +72,12 @@
   border: 1px solid var(--border);
   background: var(--surface);
   text-align: left;
+}
+/* Phone width: one choice per row, so a title never wraps inside its pill. */
+@media (max-width: 480px) {
+  .choice-row {
+    grid-template-columns: 1fr;
+  }
 }
 .choice.selected {
   border-color: var(--accent);
@@ -1173,6 +1181,12 @@ button.ghost.danger:not(:disabled):hover {
     padding-right: 18px;
   }
 }
+/* Phone width: words only, so all the sections fit on one row. */
+@media (max-width: 480px) {
+  .settings-nav .nav-item svg {
+    display: none;
+  }
+}
 
 /* ---------- React root ---------- */
 
@@ -1182,4 +1196,704 @@ button.ghost.danger:not(:disabled):hover {
   flex-direction: column;
   flex: 1;
   min-height: 0;
+}
+
+/* ---------- app shell: sidebar + main ---------- */
+
+.app {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.app-main {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.stroke-icon {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Wide windows: a rail on the left, like Muse. The logo sits under the traffic lights on macOS. */
+.sidebar {
+  flex: none;
+  width: 76px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 12px 0 16px;
+  border-right: 1px solid var(--border);
+  background: var(--bg);
+}
+body[data-platform='macos'] .sidebar {
+  padding-top: 38px;
+}
+.sidebar-logo {
+  display: grid;
+  place-items: center;
+  height: 52px;
+}
+.sidebar-logo .logo {
+  width: 40px;
+  height: 40px;
+  margin: 0;
+}
+.sidebar-items {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+.sidebar-item {
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--muted);
+  transition: background 0.12s, color 0.12s;
+}
+.sidebar-item:hover {
+  color: var(--text);
+  background: var(--surface-2);
+}
+.sidebar-item[aria-current='page'] {
+  color: var(--text);
+  background: var(--accent-soft);
+}
+.sidebar-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+.sidebar .stroke-icon {
+  width: 23px;
+  height: 23px;
+}
+.sidebar-label {
+  display: none;
+}
+.sidebar-badge {
+  position: absolute;
+  top: -6px;
+  right: -10px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 17px;
+  text-align: center;
+  box-shadow: 0 0 0 2px var(--bg);
+}
+.sidebar-settings {
+  margin-top: auto;
+}
+
+/* Beside the rail the top bar needs no room for the traffic lights, and the rail carries the logo and settings. */
+body[data-platform='macos'] .app .topbar {
+  padding-left: 16px;
+}
+.app .topbar .brand,
+.app .topbar .actions button.icon {
+  display: none;
+}
+.app .topbar {
+  min-height: 49px;
+}
+
+/* Narrow windows and phones: a floating glass bar at the bottom (iOS tab bar style); content
+   scrolls on underneath it. --tabbar-space keeps the composer and the last rows clear of it. */
+@media (max-width: 640px) {
+  .app {
+    --tabbar-space: calc(78px + env(safe-area-inset-bottom, 0px));
+  }
+  .sidebar {
+    position: absolute;
+    z-index: 20;
+    left: 50%;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    transform: translateX(-50%);
+    width: auto;
+    flex-direction: row;
+    padding: 5px;
+    border: none;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--surface) 62%, transparent);
+    -webkit-backdrop-filter: blur(22px) saturate(180%);
+    backdrop-filter: blur(22px) saturate(180%);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.35),
+      var(--shadow-float);
+  }
+  body[data-platform='macos'] .sidebar {
+    padding-top: 5px;
+  }
+  .sidebar-logo {
+    display: none;
+  }
+  .sidebar-items {
+    flex-direction: row;
+    gap: 2px;
+    margin: 0;
+  }
+  .sidebar-item {
+    width: auto;
+    height: auto;
+    min-width: 76px;
+    padding: 6px 16px 4px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1px;
+    border-radius: 999px;
+  }
+  .sidebar .stroke-icon {
+    width: 22px;
+    height: 22px;
+  }
+  .sidebar-label {
+    display: block;
+    font-size: 10.5px;
+    font-weight: 500;
+    line-height: 1.3;
+  }
+  .dock {
+    bottom: var(--tabbar-space, 0px);
+  }
+  /* No rail: the top bar shows the logo again (settings stays in the bar at the bottom). */
+  body[data-platform='macos'] .app .topbar {
+    padding-left: 84px;
+  }
+  .app .topbar .brand {
+    display: flex;
+  }
+}
+
+/* ---------- panels ---------- */
+
+.panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.panel-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 32px 24px calc(56px + var(--tabbar-space, 0px));
+}
+.panel-body {
+  max-width: 720px;
+  margin: 0 auto;
+}
+.panel-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin: 0 4px 20px;
+}
+.panel-head h1 {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.panel-count {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* ---------- 日程 (reminders) ---------- */
+
+.rem-offline {
+  margin: 0 0 14px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: 13px;
+}
+
+.rem-new {
+  margin-bottom: 10px;
+  padding: 4px 6px 4px 12px;
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  transition: box-shadow 0.15s;
+}
+.rem-new[data-open] {
+  box-shadow: var(--shadow-float);
+}
+.rem-new-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.rem-new-plus {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+.rem-new-plus svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.rem-new-title {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 0;
+  border: none;
+  outline: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+}
+.rem-new-title::placeholder {
+  color: var(--muted);
+}
+.rem-new-add {
+  padding: 5px 16px;
+  font-size: 14px;
+}
+
+.rem-due-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0 8px 32px;
+}
+.rem-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 13px;
+}
+.rem-field input {
+  border: none;
+  outline: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.rem-field {
+  cursor: pointer;
+}
+/* Our own icon leads the field; Chromium-based webviews (Windows) would add a second one. Clicking opens the picker (showPicker). */
+.rem-field input::-webkit-calendar-picker-indicator {
+  display: none;
+}
+.rem-clear {
+  padding: 3px 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.rem-clear:hover {
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+.rem-group {
+  margin-top: 22px;
+}
+.rem-group h2 {
+  margin: 0 4px 2px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.rem-group[data-tone='danger'] h2 {
+  color: var(--danger);
+}
+.rem-group ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rem-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 11px 4px;
+  border-bottom: 1px solid var(--border);
+}
+.rem-row:last-child {
+  border-bottom: none;
+}
+.rem-check {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1.6px solid var(--check-ring);
+  color: var(--accent-text);
+  transition: background 0.15s, border-color 0.15s;
+}
+.rem-check:not(:disabled):hover {
+  border-color: var(--text);
+}
+.rem-check[aria-checked='true'] {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.rem-check .stroke-icon {
+  stroke-width: 2.6;
+}
+.rem-body {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  border-radius: 0;
+  text-align: left;
+  cursor: text;
+}
+.rem-body:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.rem-title {
+  font-size: 15.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.rem-row[data-done] .rem-title {
+  color: var(--muted);
+}
+.rem-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.rem-due {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.rem-due[data-overdue] {
+  color: var(--danger);
+}
+.rem-notes {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rem-editor {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.rem-edit-title,
+.rem-edit-notes {
+  padding: 0;
+  border: none;
+  outline: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+}
+.rem-edit-title {
+  font-size: 15.5px;
+}
+.rem-edit-notes {
+  font-size: 13.5px;
+  color: var(--muted);
+  resize: none;
+}
+.rem-editor .rem-due-fields {
+  padding: 4px 0;
+}
+.rem-edit-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 2px;
+}
+.rem-edit-actions .spacer {
+  flex: 1;
+}
+.rem-edit-actions button.ghost,
+.rem-edit-actions button.primary {
+  padding: 4px 16px;
+  font-size: 14px;
+}
+.rem-delete:not(:disabled):hover {
+  color: var(--danger);
+}
+
+.rem-done-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.rem-done-toggle:hover {
+  color: var(--text);
+}
+.chevron {
+  transition: transform 0.15s;
+}
+.chevron[data-open='true'] {
+  transform: rotate(90deg);
+}
+
+.rem-empty {
+  margin-top: 12vh;
+  text-align: center;
+}
+.rem-empty p {
+  margin: 4px 0;
+}
+.rem-all-done {
+  margin: 28px 4px 0;
+  font-size: 14px;
+}
+
+/* A reminder that came due, in the conversation: a small pill; click to open 日程. */
+.row.reminder-due {
+  align-self: center;
+  max-width: 100%;
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  font-size: 13px;
+}
+.row.reminder-due:hover {
+  background: var(--surface-2);
+}
+.row.reminder-due > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.row.reminder-due .stroke-icon {
+  flex: none;
+}
+.row.reminder-due strong {
+  font-weight: 600;
+}
+
+/* ---------- touch screens ---------- */
+
+@media (hover: none) and (pointer: coarse) {
+  /* Keyboard shortcuts mean nothing here; without that strip the dock needs no solid band. */
+  .hint {
+    display: none;
+  }
+  .dock {
+    background: none;
+  }
+  /* iOS zooms the page into any field under 16px when it gets focus. */
+  input,
+  textarea,
+  select,
+  .composer textarea {
+    font-size: 16px;
+  }
+}
+
+/* ---------- iOS ---------- */
+
+/* Edge to edge (viewport-fit=cover): the page runs under the status bar and the home indicator.
+   As in iOS 26 there is no top bar, only glass controls floating over the content (logo, the
+   connection status); the panel switcher is the native Liquid Glass tab bar (src-tauri/plugins/
+   glass), and the composer a glass field just above it. CSS cannot refract, so these pieces are
+   frosted glass: translucent fill, background blur, a bright hairline on the top edge. */
+body[data-platform='ios'] {
+  --top-space: calc(env(safe-area-inset-top, 0px) + 58px);
+  --glass-fill: color-mix(in srgb, var(--surface) 62%, transparent);
+  --glass-blur: blur(24px) saturate(180%);
+  --glass-edge: inset 0 0.5px 0 rgb(255 255 255 / 0.7), inset 0 0 0 0.5px rgb(0 0 0 / 0.04);
+  -webkit-tap-highlight-color: transparent;
+}
+@media (prefers-color-scheme: dark) {
+  body[data-platform='ios'] {
+    --glass-fill: color-mix(in srgb, #3a3a3f 58%, transparent);
+    --glass-edge: inset 0 0.5px 0 rgb(255 255 255 / 0.2), inset 0 0 0 0.5px rgb(255 255 255 / 0.07);
+  }
+}
+body[data-platform='ios'] button,
+body[data-platform='ios'] .topbar,
+body[data-platform='ios'] .sidebar {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Before pairing the top bar stays in the flow, below the status bar. */
+body[data-platform='ios'] .topbar {
+  padding-top: calc(env(safe-area-inset-top, 0px) + 8px);
+  border-bottom: none;
+}
+body[data-platform='ios'] .welcome {
+  padding-bottom: calc(48px + env(safe-area-inset-bottom, 0px));
+}
+
+/* Paired: the top bar floats over the content, which scrolls under a short fade. */
+body[data-platform='ios'] .app .topbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 6;
+  min-height: 0;
+  padding: calc(env(safe-area-inset-top, 0px) + 6px) 16px 16px;
+  background: linear-gradient(to bottom, var(--bg), color-mix(in srgb, var(--bg) 80%, transparent) 60%, transparent);
+  pointer-events: none;
+}
+body[data-platform='ios'] .app .topbar > * {
+  pointer-events: auto;
+}
+body[data-platform='ios'] .app .topbar .brand,
+body[data-platform='ios'] .app .topbar .status {
+  height: 44px;
+  border-radius: 999px;
+  background: var(--glass-fill);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-edge), var(--shadow-float);
+}
+body[data-platform='ios'] .app .topbar .brand {
+  display: flex;
+  justify-content: center;
+  width: 44px;
+}
+body[data-platform='ios'] .app .topbar .brand .name {
+  display: none;
+}
+body[data-platform='ios'] .app .topbar .brand .logo {
+  width: 32px;
+  height: 32px;
+  margin: 0;
+}
+body[data-platform='ios'] .app .topbar .status {
+  flex: none;
+  max-width: 70%;
+  padding: 0 16px;
+  font-size: 14px;
+  color: var(--text);
+}
+body[data-platform='ios'] .app .banner {
+  position: absolute;
+  z-index: 6;
+  top: var(--top-space);
+  left: 16px;
+  right: 16px;
+  border-radius: 18px;
+}
+body[data-platform='ios'] .app main {
+  padding-top: calc(var(--top-space) + 8px);
+}
+body[data-platform='ios'] .app .panel-scroll {
+  padding-top: calc(var(--top-space) + 12px);
+}
+
+/* The composer and the jump button: glass over the conversation. */
+body[data-platform='ios'] .composer {
+  background: color-mix(in srgb, var(--composer-bg) 72%, transparent);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-edge), var(--shadow-float);
+}
+body[data-platform='ios'] .jump {
+  background: var(--glass-fill);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-edge), var(--shadow-float);
+}
+
+/* Settings: a sheet that slides up from the bottom over the tab bar, as iOS presents one (the
+   native bar fades out while a modal dialog is open; see useNativeTabs). */
+body[data-platform='ios'] dialog.settings {
+  inset: auto 0 0;
+  width: 100%;
+  height: calc(100dvh - env(safe-area-inset-top) - 12px);
+  margin: 0;
+  padding-bottom: env(safe-area-inset-bottom);
+  border: 0;
+  border-radius: 28px 28px 0 0;
+  animation: sheet-up 0.34s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+body[data-platform='ios'] dialog.settings::backdrop {
+  animation: fade-in 0.34s ease-out;
+}
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  body[data-platform='ios'] dialog.settings,
+  body[data-platform='ios'] dialog.settings::backdrop {
+    animation: none;
+  }
+}
+
+/* The native tab bar (any width): 62pt tall, its bottom 8pt into the home-indicator inset. */
+body[data-native-tabs] .app {
+  --tabbar-space: calc(env(safe-area-inset-bottom, 0px) + 62px);
+}
+body[data-native-tabs] .dock {
+  bottom: var(--tabbar-space);
 }

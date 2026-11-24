@@ -40,7 +40,19 @@ fn app_info<R: Runtime>(app: AppHandle<R>) -> AppInfo {
         platform: std::env::consts::OS,
         version: app.package_info().version.to_string(),
         default_address: std::env::var("CIRCLE_GATEWAY").unwrap_or_else(|_| DEFAULT_ADDRESS.to_string()),
-        default_device_name: if host.is_empty() { "Circle 桌面".to_string() } else { format!("{host}（桌面）") },
+        default_device_name: default_device_name(&host),
+    }
+}
+
+/// What the pairing form suggests as this device's name. iOS reports the Mac's name in the
+/// simulator and a generic one on a phone, so it just says iPhone.
+fn default_device_name(host: &str) -> String {
+    if cfg!(target_os = "ios") {
+        "iPhone".to_string()
+    } else if host.is_empty() {
+        "Circle 桌面".to_string()
+    } else {
+        format!("{host}（桌面）")
     }
 }
 
@@ -94,8 +106,9 @@ fn store_delete<R: Runtime>(app: AppHandle<R>, scope: String, key: String) -> Re
 }
 
 // ------------------------------------------------------------------ device credential (OS keychain)
+// macOS, iOS, Windows and Linux; Android has no keyring backend yet.
 
-#[cfg(desktop)]
+#[cfg(not(target_os = "android"))]
 fn keychain(key: &str) -> Result<keyring::Entry, String> {
     let service = match profile() {
         Some(p) => format!("Circle ({p})"),
@@ -104,7 +117,7 @@ fn keychain(key: &str) -> Result<keyring::Entry, String> {
     keyring::Entry::new(&service, key).map_err(|e| e.to_string())
 }
 
-#[cfg(desktop)]
+#[cfg(not(target_os = "android"))]
 #[tauri::command]
 fn secret_get(key: String) -> Result<Option<String>, String> {
     match keychain(&key)?.get_password() {
@@ -114,13 +127,13 @@ fn secret_get(key: String) -> Result<Option<String>, String> {
     }
 }
 
-#[cfg(desktop)]
+#[cfg(not(target_os = "android"))]
 #[tauri::command]
 fn secret_set(key: String, value: String) -> Result<(), String> {
     keychain(&key)?.set_password(&value).map_err(|e| e.to_string())
 }
 
-#[cfg(desktop)]
+#[cfg(not(target_os = "android"))]
 #[tauri::command]
 fn secret_delete(key: String) -> Result<(), String> {
     match keychain(&key)?.delete_credential() {
@@ -153,11 +166,15 @@ async fn save_attachment<R: Runtime>(app: AppHandle<R>, request: Request<'_>) ->
 }
 
 /// Number of cards waiting for an answer, on the dock / taskbar icon.
+/// Mobile: not yet (the home-screen badge comes with push notifications).
 #[tauri::command]
 fn set_badge<R: Runtime>(app: AppHandle<R>, count: i64) {
+    #[cfg(desktop)]
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.set_badge_count(if count > 0 { Some(count) } else { None });
     }
+    #[cfg(mobile)]
+    let _ = (app, count);
 }
 
 #[tauri::command]
@@ -167,6 +184,7 @@ fn focus_window<R: Runtime>(app: AppHandle<R>) {
 
 fn show_main<R: Runtime>(app: &AppHandle<R>) {
     if let Some(window) = app.get_webview_window("main") {
+        #[cfg(desktop)]
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
@@ -202,7 +220,8 @@ pub fn run() {
         .plugin(tauri_plugin_websocket::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_dialog::init());
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_glass::init());
     #[cfg(debug_assertions)]
     let builder = builder.setup(|app| {
         debug::start(app.handle().clone());
@@ -214,11 +233,11 @@ pub fn run() {
             store_get,
             store_set,
             store_delete,
-            #[cfg(desktop)]
+            #[cfg(not(target_os = "android"))]
             secret_get,
-            #[cfg(desktop)]
+            #[cfg(not(target_os = "android"))]
             secret_set,
-            #[cfg(desktop)]
+            #[cfg(not(target_os = "android"))]
             secret_delete,
             save_attachment,
             set_badge,

@@ -11,6 +11,8 @@
 - 停止：agent 在工作时输入框旁边有停止按钮，网关会重启 dsh，对话不丢
 - 断线：顶部状态显示重连倒计时，可以"立即重连"；断网或 agent 离线时发的消息先排队，连上后按顺序送达；网络恢复、窗口回到前台时自动重连
 - 窗口不在前台时，新卡片和回复会发系统通知，程序坞图标显示待处理卡片数；回复里的链接在系统浏览器里打开
+- 侧边栏：左边一条窄栏（参考 Muse），每个面板一个按钮，设置在最下面；窗口窄到 640px 以下（以后的手机）变成底部浮着的玻璃标签栏。显示哪些面板由服务器 `GET /v1/info` 的 `features` 决定（`src/panels.tsx`），旧网关只有"对话"
+- 日程（提醒事项）：和 agent 共用一份列表（存在网关上，agent 离线时也能看、能改）。每条可以不带日期、带某一天或带具体时间；按已过期 / 今天 / 明天 / 以后 / 没有日期分组，勾上的过一会儿收进"已完成"；点一条直接改标题、备注、日期时间，或删除。有过期的，侧边栏按钮上显示数字。带时间的到点时，对话里出现一条"提醒到点"（点它打开日程），agent 随后发消息提醒你；agent 不在线时客户端自己发系统通知
 - 设置：通用（服务器、版本、这台设备）、连接器（Gmail 的连接、断开、每个工具的权限）、权限（只读说明）、设备（可以移除别的设备）、退出
 
 ## 结构
@@ -26,11 +28,13 @@ desktop/
   src-tauri/
     src/lib.rs                 原生命令：配置和历史缓存的 JSON 文件、系统钥匙串、保存对话框、角标
     src/debug.rs               只在 debug 构建里：给自动化测试用的 eval 接口
-    capabilities/default.json  页面能用哪些原生能力
+    plugins/glass/             iOS 的原生 Liquid Glass 标签栏（Swift，见下面的 iOS 一节）
+    gen/apple/                 iOS 的 Xcode 工程
+    capabilities/              页面能用哪些原生能力（default.json 所有平台，mobile.json 手机）
     tauri.conf.json, icons/    窗口、安全策略、打包、图标
 ```
 
-- **core 跑在页面里**。它需要的平台能力（`Platform`）由 `shell.ts` 提供：HTTP 用 Tauri 的 http 插件、WebSocket 用 websocket 插件，请求都从 Rust 发出，所以没有 CORS 和混合内容的限制，WebSocket 也能像其他原生客户端一样带 `Authorization: Bearer`；配置和历史缓存是应用数据目录下的 JSON 文件；设备凭证存在系统钥匙串（macOS Keychain、Windows 凭据管理器、Linux Secret Service）。
+- **core 跑在页面里**。它需要的平台能力（`Platform`）由 `shell.ts` 提供：HTTP 用 Tauri 的 http 插件、WebSocket 用 websocket 插件，请求都从 Rust 发出，所以没有 CORS 和混合内容的限制，WebSocket 也能像其他原生客户端一样带 `Authorization: Bearer`；配置和历史缓存是应用数据目录下的 JSON 文件；设备凭证存在系统钥匙串（macOS / iOS Keychain、Windows 凭据管理器、Linux Secret Service）。
 - **界面只认 `CircleBridge`**。组件从 `bridge.ts` 拿 `api`，不直接碰 Tauri 或 core；做浏览器版或别的外壳时，只需要再写一个实现。
 - **和 Electron 版相比的取舍**：设备凭证现在会进到页面的内存里（core 在页面里跑）。页面只加载打包进去的代码，CSP 不允许外部脚本，回复里的 Markdown 经过 DOMPurify，链接都交给系统浏览器打开。
 - 数据目录：macOS 是 `~/Library/Application Support/com.circulus.circle`（`kv/` 是配置，`cache/` 是对话缓存）；钥匙串里的条目叫 `Circle`。从 Electron 版换过来要重新配对一次。
@@ -93,6 +97,24 @@ CI 要能读 circle-gateway（core 依赖它的 `@circle/protocol`）：在 circ
 - macOS：打开时提示无法验证开发者，到「系统设置 → 隐私与安全性」里点「仍要打开」；如果提示"已损坏"，运行 `xattr -cr /Applications/Circle.app`
 - Windows：SmartScreen 提示时点「更多信息 → 仍要运行」
 
+## iOS
+
+同一个工程出 iOS 版（2026-11-23 起，还在做）。Xcode 工程在 `src-tauri/gen/apple`（`tauri ios init` 生成，进了 git），Rust 一侧和桌面共用 `src-tauri/src/lib.rs`。
+
+- **和桌面端一样的**：React 界面、`shell.ts`、client-core、HTTP / WebSocket 插件、配置和缓存的 JSON 文件。设备凭证存在 iOS 钥匙串（同一个 `keyring` crate）
+- **Liquid Glass 标签栏是原生的**：`src-tauri/plugins/glass` 是个小 Tauri 插件，用 SwiftUI 的 `glassEffect`（iOS 26；更早的系统退回毛玻璃材质）在 WKWebView 上面画标签栏，所以它能真正折射下面滚过的对话。页面通过 `CircleBridge.nativeTabs` 把面板列表交给它，点了哪个再通过 `select` 事件告诉页面；调用失败时页面照旧显示 CSS 标签栏
+- **页面里的 iOS 适配**（`styles/app.css` 末尾，`body[data-platform='ios']`）：铺满全屏、避开安全区（`viewport-fit=cover`）；顶栏去掉，logo 和连接状态变成浮在内容上的玻璃按钮；输入框是半透明毛玻璃；触屏上隐藏快捷键提示；输入框字号 16px（小于 16px 时 iOS 聚焦会放大页面）；设置是从底部滑上来的面板，打开弹窗（设置、看图）时原生标签栏会淡出让开。网页里的这些只能是毛玻璃（CSS 做不了折射），只有原生画的部分才是真 Liquid Glass
+- **还没做**：主屏角标和推送（APNs）、下滑关闭设置面板的手势、保存附件（iOS 上的保存对话框还没试）、iPad 布局、真机签名（要 Apple Developer 团队，`bundle.iOS.developmentTeam`）
+
+**运行**：需要 Xcode、Rust 的 iOS target（`rustup target add aarch64-apple-ios aarch64-apple-ios-sim`）、和 Xcode SDK 同版本的 iOS 模拟器（Xcode → Settings → Components，或 `xcodebuild -downloadPlatform iOS`），然后
+
+```bash
+pnpm tauri ios dev            # 起 Vite，在模拟器里打开，改界面自动刷新；可以带设备名，如 "iPhone 18 Pro"
+pnpm tauri ios build          # 打包（真机要先配签名团队）
+```
+
+模拟器和 Mac 共用回环地址，所以服务器地址照样填 `http://127.0.0.1:8080`；`CIRCLE_DEBUG_EVAL_PORT` 要加 `SIMCTL_CHILD_` 前缀才能传进模拟器里的 app，`SIMCTL_CHILD_CIRCLE_DEBUG_EVAL_PORT=9440 pnpm tauri ios dev` 和 `xcrun simctl launch` 都认。
+
 ## 已知限制
 
 - 回复不是逐字出来的，而是一步一整段：dsh 的 SDK 协议没有逐 token 的流
@@ -100,5 +122,6 @@ CI 要能读 circle-gateway（core 依赖它的 `@circle/protocol`）：在 circ
 - 只支持连接自部署服务器
 - 附件要连着服务器才能添加（加进来就上传）；不能直接拖文件夹
 - 点通知只会弹出通知本身，不会自动把窗口切到前台（桌面端的通知插件不支持点击回调）
-- iOS / Android 还没做：Tauri 的移动端工程（`tauri ios init` / `android init`）和移动端的界面适配待做
+- iOS 还在做（见上面的 iOS 一节），Android 还没开始；手机休眠时的推送（APNs / FCM）也要等移动端
+- 日程的修改要连着服务器（离线时只能看）；还没有日历视图和重复提醒
 - 权限页只是说明，还不能改；连接器授权完成靠轮询，不是推送

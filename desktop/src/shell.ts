@@ -6,12 +6,12 @@
 //
 // Another shell (a browser build, mobile) implements the same CircleBridge.
 import { CircleClient, type Platform, type TimelineItem } from '@circle/client-core'
-import { invoke } from '@tauri-apps/api/core'
+import { addPluginListener, invoke } from '@tauri-apps/api/core'
 import { fetch as nativeFetch } from '@tauri-apps/plugin-http'
 import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import NativeSocket, { type Message } from '@tauri-apps/plugin-websocket'
-import type { AppState, CircleBridge } from './bridge'
+import type { AppState, CircleBridge, NativeTabs } from './bridge'
 
 interface AppInfo {
   platform: string
@@ -98,12 +98,19 @@ export async function createShell(): Promise<CircleBridge> {
     binding: client.binding,
     items: client.items(),
     defaults: { address: info.defaultAddress, deviceName: info.defaultDeviceName },
+    features: client.features(),
+    reminders: client.reminders(),
   })
 
   // ---- attention: system notifications while the window is in the background, dock badge
   let mayNotify: boolean | undefined
+  const agentAnswers = () => client.status.phase === 'connected' && (client.status.agent.state === 'idle' || client.status.agent.state === 'running')
+  // On a phone the app is either on screen or not; WKWebView reports no focus until the first
+  // tap, which would ask for notification permission right at launch.
+  const mobile = info.platform === 'ios' || info.platform === 'android'
+  const inForeground = () => document.visibilityState === 'visible' && (mobile || document.hasFocus())
   const notify = async (items: TimelineItem[]) => {
-    if (document.hasFocus()) return
+    if (inForeground()) return
     mayNotify ??= (await isPermissionGranted()) || (await requestPermission()) === 'granted'
     if (!mayNotify) return
     for (const item of items) {
@@ -112,6 +119,9 @@ export async function createShell(): Promise<CircleBridge> {
         body = item.card.kind === 'approval' ? `需要你批准：${approvalSubject(item.card.toolName, item.card.args)}` : (item.card.questions[0]?.question ?? '需要你选择')
       } else if (item.kind === 'assistant' && Date.now() - item.time < 10_000) {
         body = item.text.slice(0, 140)
+      } else if (item.kind === 'reminder' && Date.now() - item.time < 60_000 && !agentAnswers()) {
+        // Normally the agent's own message about it is the notification; with the agent away, say it ourselves.
+        body = `提醒：${item.reminder.title}`
       }
       if (body) sendNotification({ title: 'Circle', body })
     }
@@ -141,6 +151,7 @@ export async function createShell(): Promise<CircleBridge> {
 
   return {
     platform: info.platform,
+    nativeTabs: info.platform === 'ios' ? glassTabs() : undefined,
     state: async () => state(),
     probe: address => client.probe(address),
     pair: async (address, code, name) => {
@@ -167,6 +178,9 @@ export async function createShell(): Promise<CircleBridge> {
       return started
     },
     disconnect: id => client.disconnectConnector(id),
+    createReminder: input => client.createReminder(input),
+    updateReminder: (id, patch) => client.updateReminder(id, patch),
+    deleteReminder: id => client.deleteReminder(id),
     setToolPolicy: (id, tool, policy) => client.setToolPolicy(id, tool, policy),
     signOut: async () => {
       await client.signOut()
@@ -178,6 +192,8 @@ export async function createShell(): Promise<CircleBridge> {
     onReset: callback => client.on('reset', callback),
     onToast: callback => client.on('toast', callback),
     onBinding: callback => client.on('binding', callback),
+    onFeatures: callback => client.on('features', callback),
+    onReminders: callback => client.on('reminders', callback),
   }
 }
 
@@ -190,4 +206,15 @@ function approvalSubject(toolName: string, args: string | undefined): string {
     // arguments that are not JSON: fall back to the tool name
   }
   return toolName
+}
+
+/** iOS: the Liquid Glass tab bar drawn by the native `glass` plugin (src-tauri/plugins/glass). */
+function glassTabs(): NativeTabs {
+  return {
+    set: (tabs, selected) => invoke('plugin:glass|set_tabs', { tabs, selected }),
+    onSelect: callback => {
+      const listener = addPluginListener<{ id: string }>('glass', 'select', event => callback(event.id))
+      return () => void listener.then(l => l.unregister()).catch(() => {})
+    },
+  }
 }

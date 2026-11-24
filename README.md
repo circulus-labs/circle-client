@@ -12,8 +12,8 @@ Circle 的客户端。整体架构见 [circle-docs/architecture.md](../circle-do
 
 ## 现在能用的
 
-- [desktop/](desktop/README.md)：桌面端（Tauri 2 + React + TypeScript），macOS / Windows / Linux。连自部署的 circle-gateway：设置码配对、对话、附件、提问和审批卡片、停止、断线重连和离线排队、多设备管理。以后的 iOS、Android 也从这里出（Tauri 2 支持移动端）
-- [core/](core)：`@circle/client-core`，平台无关的 TypeScript：协议客户端、连接状态机、历史缓存、发件箱、附件上传、配置和凭证（通过平台适配器存取）。`pnpm test` 用网关的假 agent 跑，不花 token。
+- [desktop/](desktop/README.md)：桌面端（Tauri 2 + React + TypeScript），macOS / Windows / Linux。连自部署的 circle-gateway：设置码配对、对话、附件、提问和审批卡片、停止、断线重连和离线排队、多设备管理，侧边栏和日程（提醒事项）面板。以后的 iOS、Android 也从这里出（Tauri 2 支持移动端）
+- [core/](core)：`@circle/client-core`，平台无关的 TypeScript：协议客户端、连接状态机、历史缓存、发件箱、附件上传、提醒事项和服务器功能（随历史一起缓存）、配置和凭证（通过平台适配器存取）。`pnpm test` 用网关的假 agent 跑，不花 token。
 
 ## 包的关系
 
@@ -48,6 +48,6 @@ circle-client/desktop       circle-desktop        Tauri 应用
 
 ## 待定
 
-- 移动端的界面适配：桌面端和以后的手机端共用 Tauri 外壳和 React 界面，窄屏布局、触控、推送通知待做
+- 移动端：iOS 版已经能在模拟器里跑（同一个 Tauri 工程，原生 Liquid Glass 标签栏，见 [desktop/README.md](desktop/README.md#ios)）；推送通知、iPad 布局、真机签名和 Android 待做
 - Web 版：再写一个 `CircleBridge` 的浏览器实现即可复用界面，但浏览器里凭证只能放在页面或 cookie 里，方案待定
 - 安装包签名：macOS 要 Apple Developer 账号（签名 + 公证），Windows 要代码签名证书；现在发布的安装包都没签

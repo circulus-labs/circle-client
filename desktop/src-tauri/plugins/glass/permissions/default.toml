@@ -1,0 +1,3 @@
+[default]
+description = "Lets the page set the native tab bar's tabs and hear which one was tapped."
+permissions = ["allow-set-tabs", "allow-register-listener", "allow-remove-listener"]

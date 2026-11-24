@@ -1,5 +1,5 @@
 // HTTP part of the Circle client protocol (see @circle/protocol and circle-docs/architecture.md).
-import type { Attachment, ConnectorInfo, ConnectResponse, DeviceInfo, HistoryResponse, InfoResponse, PairResponse, ToolPolicy, ToolPolicyRequest } from '@circle/protocol'
+import type { Attachment, ConnectorInfo, ConnectResponse, DeviceInfo, HistoryResponse, InfoResponse, PairResponse, Reminder, ReminderInput, RemindersResponse, ToolPolicy, ToolPolicyRequest } from '@circle/protocol'
 
 export class ApiError extends Error {
   constructor(
@@ -62,6 +62,22 @@ export class GatewayApi {
 
   async disconnect(id: string): Promise<void> {
     await this.request('DELETE', `/v1/connectors/${encodeURIComponent(id)}`)
+  }
+
+  async reminders(): Promise<Reminder[]> {
+    return (await this.request<RemindersResponse>('GET', '/v1/reminders')).reminders
+  }
+
+  createReminder(input: ReminderInput): Promise<Reminder> {
+    return this.request('POST', '/v1/reminders', input)
+  }
+
+  updateReminder(id: string, patch: ReminderInput): Promise<Reminder> {
+    return this.request('PATCH', `/v1/reminders/${encodeURIComponent(id)}`, patch)
+  }
+
+  async deleteReminder(id: string): Promise<void> {
+    await this.request('DELETE', `/v1/reminders/${encodeURIComponent(id)}`)
   }
 
   history(since: number, limit = 200): Promise<HistoryResponse> {

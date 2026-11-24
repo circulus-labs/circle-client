@@ -9,18 +9,24 @@ import type {
   ConnectorInfo,
   ConnectResponse,
   DeviceInfo,
+  Feature,
   InfoResponse,
+  Reminder,
+  ReminderInput,
   TimelineItem,
   ToolPolicy,
 } from '@circle/client-core'
 
-export type { Attachment, Binding, CardResponse, ConnectionStatus, ConnectorInfo, DeviceInfo, InfoResponse, TimelineItem, ToolPolicy }
+export type { Attachment, Binding, CardResponse, ConnectionStatus, ConnectorInfo, DeviceInfo, Feature, InfoResponse, Reminder, ReminderInput, TimelineItem, ToolPolicy }
 
 export interface AppState {
   status: ConnectionStatus
   binding: Binding | null
   items: TimelineItem[]
   defaults: { address: string; deviceName: string }
+  /** The server's optional features (they pick the sidebar's panels). */
+  features: Feature[]
+  reminders: Reminder[]
 }
 
 export interface Toast {
@@ -30,8 +36,28 @@ export interface Toast {
 
 type Unsubscribe = () => void
 
+/** A tab in the platform's own tab bar (iOS: a native Liquid Glass bar over the page). */
+export interface NativeTab {
+  id: string
+  label: string
+  /** SF Symbol name. */
+  symbol: string
+  badge?: number
+  /** Fires `select` without becoming the selected tab (e.g. settings, which opens a dialog). */
+  action?: boolean
+}
+
+/** The platform draws the panel switcher itself; the page hides its CSS bar while this works. */
+export interface NativeTabs {
+  /** An empty list removes the bar. Rejects if the platform cannot show it. */
+  set(tabs: NativeTab[], selected: string): Promise<void>
+  onSelect(callback: (id: string) => void): Unsubscribe
+}
+
 export interface CircleBridge {
   platform: string
+  /** Present where the platform has a native tab bar (iOS). */
+  nativeTabs?: NativeTabs
   state(): Promise<AppState>
   probe(address: string): Promise<{ baseUrl: string; info: InfoResponse; insecure: boolean }>
   pair(address: string, code: string, name: string): Promise<AppState>
@@ -47,6 +73,9 @@ export interface CircleBridge {
   connect(id: string): Promise<ConnectResponse>
   disconnect(id: string): Promise<void>
   setToolPolicy(id: string, tool: string, policy: ToolPolicy): Promise<ConnectorInfo>
+  createReminder(input: ReminderInput): Promise<Reminder>
+  updateReminder(id: string, patch: ReminderInput): Promise<Reminder>
+  deleteReminder(id: string): Promise<void>
   signOut(): Promise<AppState>
   reconnect(): Promise<void>
   onStatus(callback: (status: ConnectionStatus) => void): Unsubscribe
@@ -54,6 +83,8 @@ export interface CircleBridge {
   onReset(callback: (items: TimelineItem[]) => void): Unsubscribe
   onToast(callback: (toast: Toast) => void): Unsubscribe
   onBinding(callback: (binding: Binding | null) => void): Unsubscribe
+  onFeatures(callback: (features: Feature[]) => void): Unsubscribe
+  onReminders(callback: (reminders: Reminder[]) => void): Unsubscribe
 }
 
 /** Set once at startup by installBridge(), before the UI renders. */

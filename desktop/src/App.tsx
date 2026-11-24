@@ -1,11 +1,16 @@
-// Root: keeps the shell's state (status, binding, timeline) in sync and picks the screen.
+// Root: keeps the shell's state (status, binding, timeline, reminders) in sync and picks the
+// screen. Once paired: the sidebar (the panels the server supports) and the open panel.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api, cleanError, type AppState, type Attachment, type CardResponse, type TimelineItem } from './bridge'
 import { ImageViewer } from './attachments'
 import { Composer } from './components/Composer'
 import { Conversation } from './components/Conversation'
+import { Reminders } from './components/Reminders'
+import { Sidebar } from './components/Sidebar'
 import { Banner, TopBar } from './components/TopBar'
 import { Welcome } from './components/Welcome'
+import { isOverdue } from './format'
+import { rememberedPanel, rememberPanel, visiblePanels, type PanelId } from './panels'
 import { Settings } from './settings/Settings'
 import { useToast } from './toasts'
 
@@ -29,6 +34,7 @@ export function App() {
   const [follow, setFollow] = useState(0)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [viewing, setViewing] = useState<Attachment | null>(null)
+  const [panel, setPanel] = useState<PanelId>(rememberedPanel)
 
   useEffect(() => {
     const offs = [
@@ -44,6 +50,8 @@ export function App() {
         if (changed.some(i => (i.kind === 'user' && i.pending) || (i.kind === 'card' && i.status === 'open'))) setFollow(n => n + 1)
       }),
       api.onToast(t => toast(t.level, t.text)),
+      api.onFeatures(features => setState(s => s && { ...s, features })),
+      api.onReminders(reminders => setState(s => s && { ...s, reminders })),
     ]
     api.state().then(initial => {
       setState(initial)
@@ -70,18 +78,24 @@ export function App() {
     }
   }, [toast])
   const closeViewer = useCallback(() => setViewing(null), [])
+  const selectPanel = useCallback((id: PanelId) => {
+    setPanel(id)
+    rememberPanel(id)
+  }, [])
 
   const binding = state?.binding ?? null
   const status = state?.status ?? { phase: 'connecting' as const }
   const connected = status.phase === 'connected'
   const running = connected && status.agent.state === 'running'
-  const ctx = useMemo(() => ({ binding, connected, onAnswer, onView: setViewing }), [binding, connected, onAnswer])
+  const ctx = useMemo(() => ({ binding, connected, onAnswer, onView: setViewing, onOpenPanel: selectPanel }), [binding, connected, onAnswer, selectPanel])
+  const panels = useMemo(() => visiblePanels(state?.features ?? []), [state?.features])
+  const overdue = useMemo(() => (state?.reminders ?? []).filter(r => isOverdue(r)).length, [state?.reminders])
 
   if (!state) return null
-  return (
-    <>
-      <TopBar status={status} binding={binding} onReconnect={() => void api.reconnect()} onSettings={() => setSettingsOpen(true)} />
-      {!binding ? (
+  if (!binding)
+    return (
+      <>
+        <TopBar status={status} binding={binding} onReconnect={() => void api.reconnect()} onSettings={() => setSettingsOpen(true)} />
         <Welcome
           status={status}
           defaults={state.defaults}
@@ -90,23 +104,34 @@ export function App() {
             setFollow(n => n + 1)
           }}
         />
-      ) : (
-        <>
+      </>
+    )
+
+  // A panel the server does not offer (an older server, or before the first connection) falls back to the conversation.
+  const shown: PanelId = panels.some(p => p.id === panel) ? panel : 'chat'
+  return (
+    <>
+      <div className="app" data-panel={shown}>
+        <Sidebar panels={panels} active={shown} badges={{ reminders: overdue }} onSelect={selectPanel} onSettings={() => setSettingsOpen(true)} />
+        <div className="app-main">
+          <TopBar status={status} binding={binding} onReconnect={() => void api.reconnect()} onSettings={() => setSettingsOpen(true)} />
           <Banner status={status} />
-          <Conversation items={state.items} ctx={ctx} running={running} follow={follow} />
-          <Composer running={running} canDrop={!settingsOpen} onStop={onStop} />
-          <Settings
-            open={settingsOpen}
-            binding={binding}
-            onClose={() => setSettingsOpen(false)}
-            onSignOut={async () => {
-              const next = await api.signOut()
-              setSettingsOpen(false)
-              setState(next)
-            }}
-          />
-        </>
-      )}
+          {shown === 'chat' && (
+            <Conversation items={state.items} ctx={ctx} running={running} follow={follow} dock={<Composer running={running} canDrop={!settingsOpen} onStop={onStop} />} />
+          )}
+          {shown === 'reminders' && <Reminders reminders={state.reminders} connected={connected} />}
+        </div>
+      </div>
+      <Settings
+        open={settingsOpen}
+        binding={binding}
+        onClose={() => setSettingsOpen(false)}
+        onSignOut={async () => {
+          const next = await api.signOut()
+          setSettingsOpen(false)
+          setState(next)
+        }}
+      />
       <ImageViewer attachment={viewing} onClose={closeViewer} />
     </>
   )

@@ -6,7 +6,28 @@
 //
 // Connection phases follow docs/connection-state.md §6. Messages typed while offline are
 // kept in a persistent outbox and resent after reconnecting; the gateway drops duplicates.
-import { ATTACHMENTS_PER_MESSAGE, PROTOCOL_VERSION, type AgentStatus, type Attachment, type CardResponse, type ClientMessage, type ConnectorInfo, type ConnectResponse, type DeviceInfo, type ToolPolicy, type InfoResponse, type ServerMessage } from '@circle/protocol'
+//
+// Besides the conversation, the client mirrors the server's optional features (GET /v1/info,
+// which decide the sidebar's panels) and the user's reminders: fetched after every `ready`,
+// then kept current by `reminder` / `reminder_deleted` frames. Both are cached for the next
+// start. Reminder changes are applied locally at once and rolled back if the server refuses.
+import {
+  ATTACHMENTS_PER_MESSAGE,
+  PROTOCOL_VERSION,
+  type AgentStatus,
+  type Attachment,
+  type CardResponse,
+  type ClientMessage,
+  type ConnectorInfo,
+  type ConnectResponse,
+  type DeviceInfo,
+  type Feature,
+  type InfoResponse,
+  type Reminder,
+  type ReminderInput,
+  type ServerMessage,
+  type ToolPolicy,
+} from '@circle/protocol'
 import { ApiError, GatewayApi } from './api.js'
 import { CONFIG_KEY, CREDENTIAL_KEY, emptyConfig, isInsecureRemote, migrateConfig, normalizeBaseUrl, type Binding, type ClientConfig, type DeviceCredential } from './config.js'
 import { Emitter, type Platform } from './platform.js'
@@ -28,6 +49,10 @@ export interface ClientEvents extends Record<string, unknown> {
   /** Something to tell the user once, e.g. an error frame from the gateway. */
   toast: { level: 'info' | 'warning' | 'error'; text: string }
   binding: Binding | null
+  /** The server's optional features changed (they pick the sidebar's panels). */
+  features: Feature[]
+  /** The reminder list changed; the full list, in no particular order. */
+  reminders: Reminder[]
 }
 
 interface OutboxEntry {
@@ -59,6 +84,10 @@ export class CircleClient extends Emitter<ClientEvents> {
   private pendingCards: import('@circle/protocol').Card[] = []
   private saveTimer: ReturnType<typeof setTimeout> | undefined
   private stopped = false
+  private featureList: Feature[] = []
+  private readonly reminderMap = new Map<string, Reminder>()
+  /** The newest `updatedAt` the server confirmed per reminder; older copies arriving late are ignored. */
+  private readonly reminderVersions = new Map<string, number>()
 
   constructor(private readonly platform: Platform) {
     super()
@@ -99,6 +128,14 @@ export class CircleClient extends Emitter<ClientEvents> {
 
   items(): TimelineItem[] {
     return this.timeline.list()
+  }
+
+  features(): Feature[] {
+    return this.featureList
+  }
+
+  reminders(): Reminder[] {
+    return [...this.reminderMap.values()]
   }
 
   /** Try again now (after waking from sleep, network change, or a click on "reconnect"). */
@@ -145,6 +182,7 @@ export class CircleClient extends Emitter<ClientEvents> {
     await this.platform.kv.set(CONFIG_KEY, this.config)
     this.timeline = new Timeline()
     this.outbox = []
+    this.clearServerState()
     this.emit('binding', binding)
     this.emit('reset', [])
     this.stopped = false
@@ -225,6 +263,78 @@ export class CircleClient extends Emitter<ClientEvents> {
 
   disconnectConnector(id: string): Promise<void> {
     return this.api().disconnect(id)
+  }
+
+  // ------------------------------------------------------------------ reminders
+
+  async createReminder(input: ReminderInput): Promise<Reminder> {
+    const created = await this.api().createReminder(input)
+    this.acceptReminder(created)
+    return created
+  }
+
+  /** Applies the change locally right away; rolls it back if the server refuses. */
+  async updateReminder(id: string, patch: ReminderInput): Promise<Reminder> {
+    const before = this.reminderMap.get(id)
+    if (before) this.setReminders(() => this.reminderMap.set(id, applyPatch(before, patch, Date.now())))
+    try {
+      const updated = await this.api().updateReminder(id, patch)
+      this.acceptReminder(updated)
+      return updated
+    } catch (error) {
+      if (before && this.reminderMap.get(id) !== before) this.setReminders(() => this.reminderMap.set(id, before))
+      throw error
+    }
+  }
+
+  async deleteReminder(id: string): Promise<void> {
+    const before = this.reminderMap.get(id)
+    if (before) this.setReminders(() => this.reminderMap.delete(id))
+    try {
+      await this.api().deleteReminder(id)
+    } catch (error) {
+      if (before && (error as ApiError).status !== 404) this.setReminders(() => this.reminderMap.set(id, before))
+      throw error
+    }
+  }
+
+  /** A reminder from the server (frame or answer), unless a newer copy is already here. */
+  private acceptReminder(reminder: Reminder): void {
+    if ((this.reminderVersions.get(reminder.id) ?? -1) > reminder.updatedAt) return
+    this.reminderVersions.set(reminder.id, reminder.updatedAt)
+    this.setReminders(() => this.reminderMap.set(reminder.id, reminder))
+  }
+
+  private setReminders(change: () => void): void {
+    change()
+    this.emit('reminders', this.reminders())
+    this.scheduleSave()
+  }
+
+  /** After `ready`: what the server offers (it may have been updated) and, if it keeps them, the reminders. */
+  private async refreshServerState(): Promise<void> {
+    const api = this.api()
+    try {
+      const info = await api.info()
+      const features = info.features ?? []
+      if (features.join() !== this.featureList.join()) {
+        this.featureList = features
+        this.emit('features', features)
+        this.scheduleSave()
+      }
+      if (!features.includes('reminders')) return
+      const list = await api.reminders()
+      this.reminderVersions.clear()
+      this.setReminders(() => {
+        this.reminderMap.clear()
+        for (const reminder of list) {
+          this.reminderMap.set(reminder.id, reminder)
+          this.reminderVersions.set(reminder.id, reminder.updatedAt)
+        }
+      })
+    } catch {
+      // Offline again or an old server: keep what we have; the next `ready` tries again.
+    }
   }
 
   // ------------------------------------------------------------------ connection
@@ -311,6 +421,12 @@ export class CircleClient extends Emitter<ClientEvents> {
         return
       case 'user_message_accepted':
         return this.confirmed(message.id)
+      case 'reminder':
+        return this.acceptReminder(message.reminder)
+      case 'reminder_deleted':
+        this.reminderVersions.delete(message.id)
+        if (this.reminderMap.has(message.id)) this.setReminders(() => this.reminderMap.delete(message.id))
+        return
       case 'error':
         this.emit('toast', { level: 'error', text: errorText(message.code, message.message) })
         return
@@ -327,6 +443,7 @@ export class CircleClient extends Emitter<ClientEvents> {
       // The server's data was reset: what we cached belongs to a conversation that no longer exists.
       this.timeline.clear()
       this.outbox = []
+      this.clearServerState()
       this.config = { ...this.config, binding: { ...binding, serverId: message.serverId } }
       await this.platform.kv.set(CONFIG_KEY, this.config)
       this.emit('binding', this.config.binding)
@@ -357,6 +474,7 @@ export class CircleClient extends Emitter<ClientEvents> {
     // Messages typed while offline (or not yet confirmed): the gateway ignores ids it already has.
     for (const entry of this.outbox) this.sendFrame(userMessage(entry))
     this.scheduleSave()
+    void this.refreshServerState()
   }
 
   private confirmed(clientId: string): void {
@@ -394,6 +512,7 @@ export class CircleClient extends Emitter<ClientEvents> {
     if (serverId) await this.platform.cache.delete(cacheKey(serverId))
     this.timeline = new Timeline()
     this.outbox = []
+    this.clearServerState()
     this.emit('binding', null)
     this.emit('reset', [])
     this.setStatus({ phase: 'setup' })
@@ -444,10 +563,24 @@ export class CircleClient extends Emitter<ClientEvents> {
     this.emit('status', status)
   }
 
+  private clearServerState(): void {
+    this.reminderMap.clear()
+    this.reminderVersions.clear()
+    this.featureList = []
+    this.emit('reminders', [])
+    this.emit('features', [])
+  }
+
   private async loadCache(serverId: string): Promise<void> {
-    const cached = await this.platform.cache.get<{ timeline: TimelineSnapshot; outbox: OutboxEntry[] }>(cacheKey(serverId))
+    const cached = await this.platform.cache.get<CacheEntry>(cacheKey(serverId))
     this.timeline = new Timeline(cached?.timeline)
     this.outbox = Array.isArray(cached?.outbox) ? cached.outbox : []
+    this.featureList = Array.isArray(cached?.features) ? cached.features : []
+    this.reminderMap.clear()
+    this.reminderVersions.clear()
+    for (const reminder of Array.isArray(cached?.reminders) ? cached.reminders : []) this.reminderMap.set(reminder.id, reminder)
+    this.emit('features', this.featureList)
+    this.emit('reminders', this.reminders())
   }
 
   private scheduleSave(): void {
@@ -460,11 +593,44 @@ export class CircleClient extends Emitter<ClientEvents> {
     this.saveTimer = undefined
     const serverId = this.config.binding?.serverId
     if (!serverId) return
-    void this.platform.cache.set(cacheKey(serverId), { timeline: this.timeline.snapshot(), outbox: this.outbox })
+    const entry: CacheEntry = { timeline: this.timeline.snapshot(), outbox: this.outbox, features: this.featureList, reminders: this.reminders() }
+    void this.platform.cache.set(cacheKey(serverId), entry)
   }
 }
 
 const cacheKey = (serverId: string) => `history/${serverId}`
+
+interface CacheEntry {
+  timeline: TimelineSnapshot
+  outbox: OutboxEntry[]
+  features?: Feature[]
+  reminders?: Reminder[]
+}
+
+/** What the server will make of a patch (see the gateway's reminders.ts), to show it before it answers. */
+export function applyPatch(reminder: Reminder, patch: ReminderInput, now: number): Reminder {
+  const next: Reminder = { ...reminder, updatedAt: now }
+  const set = <K extends 'notes' | 'dueDate' | 'dueAt' | 'completedAt'>(key: K, value: Reminder[K] | null | undefined) => {
+    if (value === null || value === undefined) delete next[key]
+    else next[key] = value
+  }
+  if (patch.title !== undefined) next.title = patch.title
+  if (patch.notes !== undefined) set('notes', patch.notes)
+  if (patch.dueDate !== undefined) {
+    set('dueDate', patch.dueDate)
+    if (patch.dueDate !== null) delete next.dueAt
+  }
+  if (patch.dueAt !== undefined) {
+    set('dueAt', patch.dueAt)
+    if (patch.dueAt !== null) delete next.dueDate
+  }
+  if (next.dueAt !== reminder.dueAt) delete next.firedAt
+  if (patch.completed !== undefined && patch.completed !== reminder.completed) {
+    next.completed = patch.completed
+    set('completedAt', patch.completed ? now : undefined)
+  }
+  return next
+}
 
 function userMessage(entry: OutboxEntry): ClientMessage {
   const ids = (entry.attachments ?? []).map(a => a.id)

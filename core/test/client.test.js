@@ -278,3 +278,60 @@ test('attachments: upload, send with a message, see them in the timeline and on 
     await gw.stop()
   }
 })
+
+test('reminders: features, the shared list on two devices, rollback, cache, and a due reminder in the timeline', async () => {
+  const gw = await startGateway()
+  const agent = await fakeAgent(gw)
+  const mac = new CircleClient(memoryPlatform())
+  const phonePlatform = memoryPlatform()
+  const phone = new CircleClient(phonePlatform)
+  const w = watch(mac)
+  try {
+    await mac.start()
+    await mac.pair(gw.http, gw.store.createSetupCode(60_000), 'mac')
+    await phone.start()
+    await phone.pair(gw.http, gw.store.createSetupCode(60_000), 'phone')
+    await until(() => mac.features().includes('reminders') && phone.features().includes('reminders'))
+
+    // One device adds, the other sees it live.
+    const milk = await mac.createReminder({ title: '买牛奶' })
+    await until(() => phone.reminders().some(r => r.id === milk.id))
+
+    // A change shows at once, before the server answers, and arrives on the other device.
+    const pending = mac.updateReminder(milk.id, { completed: true, dueDate: '2026-11-25' })
+    assert.equal(mac.reminders().find(r => r.id === milk.id).completed, true, 'applied locally right away')
+    await pending
+    await until(() => phone.reminders().find(r => r.id === milk.id)?.completed === true)
+    assert.equal(phone.reminders().find(r => r.id === milk.id).dueDate, '2026-11-25')
+
+    // A change the server refuses is rolled back.
+    await assert.rejects(mac.updateReminder(milk.id, { dueDate: '2026-02-30' }), /dueDate/)
+    assert.equal(mac.reminders().find(r => r.id === milk.id).dueDate, '2026-11-25')
+
+    // The agent deletes it; both devices drop it.
+    const res = await fetch(`${gw.agentHttp}/v1/agent/reminders/${milk.id}`, { method: 'DELETE', headers: { authorization: 'Bearer test-agent-credential' } })
+    assert.equal(res.status, 200)
+    await until(() => mac.reminders().length === 0 && phone.reminders().length === 0)
+
+    // A timed one comes due: a reminder item, then the agent's reply.
+    await phone.createReminder({ title: 'Call Mum', dueAt: Date.now() + 100 })
+    const due = await w.item(i => i.kind === 'reminder')
+    assert.equal(due.reminder.title, 'Call Mum')
+    assert.match((await w.item(i => i.kind === 'assistant')).text, /circle-reminder/)
+
+    // The list and the features come back from the cache on the next start, before connecting.
+    phone.stop()
+    const again = new CircleClient(memoryPlatform(phonePlatform.shared))
+    let cachedFeatures
+    again.on('features', f => (cachedFeatures ??= f))
+    await again.start()
+    assert.deepEqual(cachedFeatures, ['reminders'])
+    assert.deepEqual(again.reminders().map(r => r.title), ['Call Mum'])
+    again.stop()
+  } finally {
+    mac.stop()
+    phone.stop()
+    agent.close()
+    await gw.stop()
+  }
+})

@@ -3,7 +3,9 @@ import { useState } from 'react'
 import type { QuestionCard as QuestionCardData } from '@circle/client-core'
 import type { Attachment, Binding, CardResponse, TimelineItem } from '../bridge'
 import { SentAttachments } from '../attachments'
-import { argsText, EMAIL_TOOLS, emailFields, markdown, noticeText, parseArgs, timeOf, toolLabel, toolSummary, type Args } from '../format'
+import { argsText, dueLabel, EMAIL_TOOLS, emailFields, markdown, noticeText, parseArgs, timeOf, toolLabel, toolSummary, type Args } from '../format'
+import { ClockIcon } from '../icons'
+import type { PanelId } from '../panels'
 
 type Item<K extends TimelineItem['kind']> = Extract<TimelineItem, { kind: K }>
 type CardItem = Item<'card'>
@@ -14,6 +16,8 @@ export interface ItemContext {
   connected: boolean
   onAnswer: Answer
   onView: (attachment: Attachment) => void
+  /** Opens a sidebar panel, e.g. 日程 from a reminder that came due. */
+  onOpenPanel: (id: PanelId) => void
 }
 
 export function TimelineRow({ item, ctx }: { item: TimelineItem; ctx: ItemContext }) {
@@ -28,6 +32,16 @@ export function TimelineRow({ item, ctx }: { item: TimelineItem; ctx: ItemContex
       return item.name === 'ask_user_question' ? null : <ToolCall item={item} title={title} />
     case 'card':
       return item.card.kind === 'approval' ? <ApprovalCard item={item} ctx={ctx} title={title} /> : <QuestionCard item={item} ctx={ctx} title={title} />
+    case 'reminder':
+      return (
+        <button type="button" className="row reminder-due" title={`${title} · 在日程里查看`} onClick={() => ctx.onOpenPanel('reminders')}>
+          <ClockIcon />
+          <span>
+            提醒到点：<strong>{item.reminder.title}</strong>
+            {item.reminder.dueAt !== undefined && <span className="muted"> · {dueLabel(item.reminder)}</span>}
+          </span>
+        </button>
+      )
     case 'notice':
       return (
         <div className={`row notice ${item.level === 'info' ? '' : item.level === 'error' ? 'error' : 'warn'}`} title={title}>
