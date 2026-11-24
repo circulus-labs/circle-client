@@ -12,7 +12,7 @@ Circle 的客户端。整体架构见 [circle-docs/architecture.md](../circle-do
 
 ## 现在能用的
 
-- [desktop/](desktop/README.md)：桌面端（Tauri 2 + React + TypeScript），macOS / Windows / Linux。连自部署的 circle-gateway：设置码配对、对话、附件、提问和审批卡片、停止、断线重连和离线排队、多设备管理，侧边栏和日程（提醒事项）面板。以后的 iOS、Android 也从这里出（Tauri 2 支持移动端）
+- [desktop/](desktop/README.md)：桌面端（Tauri 2 + React + TypeScript），macOS / Windows / Linux。连自部署的 circle-gateway：设置码配对、对话、附件、提问和审批卡片、停止、断线重连和离线排队、多设备管理，侧边栏和日程（提醒事项）面板，设置里的「模型」（选模型和推理强度、填 API key、加自定义端点）。以后的 iOS、Android 也从这里出（Tauri 2 支持移动端）
 - [core/](core)：`@circle/client-core`，平台无关的 TypeScript：协议客户端、连接状态机、历史缓存、发件箱、附件上传、提醒事项和服务器功能（随历史一起缓存）、配置和凭证（通过平台适配器存取）。`pnpm test` 用网关的假 agent 跑，不花 token。
 
 ## 包的关系

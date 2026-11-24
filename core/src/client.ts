@@ -20,12 +20,17 @@ import {
   type ClientMessage,
   type ConnectorInfo,
   type ConnectResponse,
+  type CredentialStatus,
   type DeviceInfo,
   type Feature,
   type InfoResponse,
+  type ModelSettings,
+  type ModelsResponse,
   type Reminder,
   type ReminderInput,
   type ServerMessage,
+  type SettingsPatch,
+  type SettingsResponse,
   type ToolPolicy,
 } from '@circle/protocol'
 import { ApiError, GatewayApi } from './api.js'
@@ -53,6 +58,8 @@ export interface ClientEvents extends Record<string, unknown> {
   features: Feature[]
   /** The reminder list changed; the full list, in no particular order. */
   reminders: Reminder[]
+  /** The model settings changed on the server (any device, a config import, or a rollback). */
+  settings: ModelSettings & { lastError?: string }
 }
 
 interface OutboxEntry {
@@ -265,6 +272,28 @@ export class CircleClient extends Emitter<ClientEvents> {
     return this.api().disconnect(id)
   }
 
+  // ------------------------------------------------------------------ model settings
+
+  settings(): Promise<SettingsResponse> {
+    return this.api().settings()
+  }
+
+  updateSettings(patch: SettingsPatch): Promise<SettingsResponse> {
+    return this.api().updateSettings(patch)
+  }
+
+  setCredential(name: string, value: string): Promise<CredentialStatus> {
+    return this.api().setCredential(name, value)
+  }
+
+  deleteCredential(name: string): Promise<CredentialStatus> {
+    return this.api().deleteCredential(name)
+  }
+
+  models(): Promise<ModelsResponse> {
+    return this.api().models()
+  }
+
   // ------------------------------------------------------------------ reminders
 
   async createReminder(input: ReminderInput): Promise<Reminder> {
@@ -426,6 +455,9 @@ export class CircleClient extends Emitter<ClientEvents> {
       case 'reminder_deleted':
         this.reminderVersions.delete(message.id)
         if (this.reminderMap.has(message.id)) this.setReminders(() => this.reminderMap.delete(message.id))
+        return
+      case 'settings':
+        this.emit('settings', message.settings)
         return
       case 'error':
         this.emit('toast', { level: 'error', text: errorText(message.code, message.message) })

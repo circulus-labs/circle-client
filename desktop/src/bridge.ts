@@ -8,16 +8,47 @@ import type {
   ConnectionStatus,
   ConnectorInfo,
   ConnectResponse,
+  CredentialStatus,
+  CustomProvider,
   DeviceInfo,
   Feature,
   InfoResponse,
+  ModelInfo,
+  ModelSettings,
+  ModelsResponse,
+  ProviderInfo,
+  ReasoningEffort,
   Reminder,
   ReminderInput,
+  SettingsPatch,
+  SettingsResponse,
   TimelineItem,
   ToolPolicy,
 } from '@circle/client-core'
 
-export type { Attachment, Binding, CardResponse, ConnectionStatus, ConnectorInfo, DeviceInfo, Feature, InfoResponse, Reminder, ReminderInput, TimelineItem, ToolPolicy }
+export type {
+  Attachment,
+  Binding,
+  CardResponse,
+  ConnectionStatus,
+  ConnectorInfo,
+  CredentialStatus,
+  CustomProvider,
+  DeviceInfo,
+  Feature,
+  InfoResponse,
+  ModelInfo,
+  ModelSettings,
+  ModelsResponse,
+  ProviderInfo,
+  ReasoningEffort,
+  Reminder,
+  ReminderInput,
+  SettingsPatch,
+  SettingsResponse,
+  TimelineItem,
+  ToolPolicy,
+}
 
 export interface AppState {
   status: ConnectionStatus
@@ -76,6 +107,11 @@ export interface CircleBridge {
   createReminder(input: ReminderInput): Promise<Reminder>
   updateReminder(id: string, patch: ReminderInput): Promise<Reminder>
   deleteReminder(id: string): Promise<void>
+  settings(): Promise<SettingsResponse>
+  updateSettings(patch: SettingsPatch): Promise<SettingsResponse>
+  setCredential(name: string, value: string): Promise<CredentialStatus>
+  deleteCredential(name: string): Promise<CredentialStatus>
+  models(): Promise<ModelsResponse>
   signOut(): Promise<AppState>
   reconnect(): Promise<void>
   onStatus(callback: (status: ConnectionStatus) => void): Unsubscribe
@@ -85,6 +121,8 @@ export interface CircleBridge {
   onBinding(callback: (binding: Binding | null) => void): Unsubscribe
   onFeatures(callback: (features: Feature[]) => void): Unsubscribe
   onReminders(callback: (reminders: Reminder[]) => void): Unsubscribe
+  /** Model settings changed on the server (another device, a config import, a rollback). */
+  onSettings(callback: (settings: ModelSettings & { lastError?: string }) => void): Unsubscribe
 }
 
 /** Set once at startup by installBridge(), before the UI renders. */

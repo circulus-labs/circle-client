@@ -1897,3 +1897,91 @@ body[data-native-tabs] .app {
 body[data-native-tabs] .dock {
   bottom: var(--tabbar-space);
 }
+
+/* models pane */
+.models-pane .conn-notice {
+  margin: 6px 0 0;
+}
+.models-pane .conn-notice.warn {
+  background: var(--danger-soft);
+}
+dialog select.policy.wide {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 62%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+dialog .row-item input.inline-input,
+dialog .key-edit input {
+  flex: 0 1 62%;
+  width: auto;
+  min-width: 0;
+  margin: 0;
+  padding: 5px 12px;
+  font-size: 14px;
+}
+dialog .row-item input.inline-input:disabled {
+  color: var(--muted);
+}
+.checkbox-row input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+.model-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 10px;
+}
+.model-actions .field-hint {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.model-actions .field-hint .warn {
+  color: var(--warn);
+}
+.endpoint-form .model-actions {
+  margin: 0;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border);
+}
+.endpoint-form,
+.add-endpoint {
+  margin-top: 10px;
+}
+.endpoint-form > .conn-empty {
+  margin: 0;
+  padding: 0 16px 12px;
+}
+.key-row {
+  align-items: flex-start;
+}
+.key-actions {
+  flex: none;
+  display: flex;
+  gap: 6px;
+}
+.perm-desc code {
+  font-size: 11px;
+  background: var(--code-bg);
+  padding: 0 4px;
+  border-radius: 4px;
+}
+.key-edit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+dialog .key-edit input {
+  flex: 1;
+}
+button.link.show-all {
+  margin-top: 6px;
+  font-size: 13px;
+}
