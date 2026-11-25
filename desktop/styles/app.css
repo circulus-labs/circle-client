@@ -1985,3 +1985,324 @@ button.link.show-all {
   margin-top: 6px;
   font-size: 13px;
 }
+
+/* ---------- 文献 (papers) ---------- */
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.panel.papers {
+  flex-direction: row;
+  min-width: 0;
+}
+.papers-list {
+  flex: 0 0 300px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 32px 16px calc(40px + var(--tabbar-space, 0px)) 20px;
+  border-right: 1px solid var(--border);
+}
+.papers-list .panel-head {
+  margin-bottom: 16px;
+}
+
+.papers-add {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 22px;
+}
+.papers-upload {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  border: 1.5px dashed var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.papers-upload:not(:disabled):hover {
+  border-color: var(--muted);
+}
+.papers-upload svg {
+  width: 18px;
+  height: 18px;
+}
+.papers-arxiv,
+.paper-ask {
+  display: flex;
+  gap: 6px;
+}
+.papers-arxiv input,
+.paper-ask input,
+.paper-pager input {
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+.papers-arxiv input:focus,
+.paper-ask input:focus,
+.paper-pager input:focus {
+  outline: 2px solid var(--accent-soft);
+  border-color: var(--accent);
+}
+.papers-offline {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: 12.5px;
+}
+
+.papers-section {
+  margin-bottom: 18px;
+}
+.papers-section h2 {
+  margin: 0 4px 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.papers-section ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.papers-section-empty {
+  margin: 0 4px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.papers-item {
+  width: 100%;
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.papers-item:hover {
+  background: var(--surface-2);
+}
+.papers-item[aria-current] {
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.papers-item-icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  color: var(--muted);
+}
+.papers-item-icon svg {
+  width: 18px;
+  height: 18px;
+}
+/* DocIcon (notes, translations) carries no stroke style of its own, like the attachment chips'. */
+.papers-item-icon svg:not(.stroke-icon) {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+.papers-item-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.papers-item-title {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.papers-item-meta {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.papers-view {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.papers-empty {
+  margin: auto;
+  max-width: 360px;
+  padding: 24px;
+  text-align: center;
+}
+.papers-empty-icon {
+  width: 44px;
+  height: 44px;
+  margin: 0 auto 12px;
+  color: var(--muted);
+}
+.papers-empty-icon svg {
+  width: 44px;
+  height: 44px;
+}
+.papers-empty h2 {
+  margin: 0 0 8px;
+  font-size: 20px;
+}
+.papers-empty p {
+  margin: 4px 0;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.papers-wait {
+  margin: 40px auto;
+  text-align: center;
+  font-size: 14px;
+}
+
+.paper-view {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.paper-head {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 24px 24px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.paper-title h2 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.3;
+}
+.paper-title p {
+  margin: 4px 0 0;
+  font-size: 13px;
+}
+.paper-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.paper-actions button,
+.paper-ask button,
+.papers-arxiv button {
+  min-height: 38px;
+  padding: 0 14px;
+  border-radius: 10px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.paper-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 16px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.paper-pager form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.paper-pager input {
+  flex: none;
+  width: 56px;
+  height: 32px;
+  text-align: center;
+}
+.paper-pager button {
+  width: 36px;
+  height: 32px;
+  border-radius: 8px;
+  font-size: 18px;
+  line-height: 1;
+}
+.paper-pdf {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  padding: 0 16px calc(16px + var(--tabbar-space, 0px));
+}
+.paper-pdf iframe {
+  flex: 1;
+  width: 100%;
+  min-height: 480px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.doc-view {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 28px 32px calc(48px + var(--tabbar-space, 0px));
+}
+.doc-kind {
+  margin: 0 0 14px;
+  font-size: 12.5px;
+}
+.doc-markdown {
+  max-width: 760px;
+  font-size: 15px;
+  line-height: 1.75;
+}
+.doc-markdown blockquote {
+  margin: 12px 0 4px;
+  padding: 2px 14px;
+  border-left: 3px solid var(--border);
+  color: var(--muted);
+}
+
+@media (max-width: 720px) {
+  .panel.papers {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .papers-list {
+    flex: none;
+    overflow: visible;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 16px;
+  }
+  .papers-view {
+    flex: none;
+  }
+  .paper-pdf iframe {
+    min-height: 70vh;
+  }
+}

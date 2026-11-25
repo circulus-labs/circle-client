@@ -100,6 +100,7 @@ export async function createShell(): Promise<CircleBridge> {
     defaults: { address: info.defaultAddress, deviceName: info.defaultDeviceName },
     features: client.features(),
     reminders: client.reminders(),
+    papers: client.papers(),
   })
 
   // ---- attention: system notifications while the window is in the background, dock badge
@@ -181,6 +182,8 @@ export async function createShell(): Promise<CircleBridge> {
     createReminder: input => client.createReminder(input),
     updateReminder: (id, patch) => client.updateReminder(id, patch),
     deleteReminder: id => client.deleteReminder(id),
+    paperPdf: id => client.paperPdf(id),
+    paperDocument: (kind, name) => client.paperDocument(kind, name),
     setToolPolicy: (id, tool, policy) => client.setToolPolicy(id, tool, policy),
     settings: () => client.settings(),
     updateSettings: patch => client.updateSettings(patch),
@@ -200,6 +203,7 @@ export async function createShell(): Promise<CircleBridge> {
     onFeatures: callback => client.on('features', callback),
     onReminders: callback => client.on('reminders', callback),
     onSettings: callback => client.on('settings', callback),
+    onPapers: callback => client.on('papers', callback),
   }
 }
 

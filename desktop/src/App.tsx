@@ -5,6 +5,7 @@ import { api, cleanError, type AppState, type Attachment, type CardResponse, typ
 import { ImageViewer } from './attachments'
 import { Composer } from './components/Composer'
 import { Conversation } from './components/Conversation'
+import { Papers } from './components/Papers'
 import { Reminders } from './components/Reminders'
 import { Sidebar } from './components/Sidebar'
 import { Banner, TopBar } from './components/TopBar'
@@ -52,6 +53,7 @@ export function App() {
       api.onToast(t => toast(t.level, t.text)),
       api.onFeatures(features => setState(s => s && { ...s, features })),
       api.onReminders(reminders => setState(s => s && { ...s, reminders })),
+      api.onPapers(papers => setState(s => s && { ...s, papers })),
     ]
     api.state().then(initial => {
       setState(initial)
@@ -82,6 +84,18 @@ export function App() {
     setPanel(id)
     rememberPanel(id)
   }, [])
+  /** A request from a panel (e.g. 文献's 精读): sent as the user's message, then the conversation shows. */
+  const askAgent = useCallback(
+    async (text: string, attachments: Attachment[] = []) => {
+      try {
+        await api.send(text, attachments)
+        selectPanel('chat')
+      } catch (error) {
+        toast('error', cleanError(error))
+      }
+    },
+    [selectPanel, toast],
+  )
 
   const binding = state?.binding ?? null
   const status = state?.status ?? { phase: 'connecting' as const }
@@ -120,6 +134,7 @@ export function App() {
             <Conversation items={state.items} ctx={ctx} running={running} follow={follow} dock={<Composer running={running} canDrop={!settingsOpen} onStop={onStop} />} />
           )}
           {shown === 'reminders' && <Reminders reminders={state.reminders} connected={connected} />}
+          {shown === 'papers' && <Papers library={state.papers} connected={connected} onAsk={askAgent} />}
         </div>
       </div>
       <Settings
