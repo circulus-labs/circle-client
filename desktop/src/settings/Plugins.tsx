@@ -1,0 +1,149 @@
+// Plugins pane: the agent's Circle plugins (文献, 日程 …). Each can be turned off, and each of its
+// tools set to 允许 / 先问我 / 不允许, the same way as a connector's (see Connectors.tsx). The
+// list opens one plugin's page, like the connectors pane.
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { api, cleanError, type PluginInfo, type ToolPolicy } from '../bridge'
+import { PanelIcons } from '../icons'
+import { useToast } from '../toasts'
+import { ToolPermissions, type ConnectorsHead } from './Connectors'
+
+/** A plugin that is also a panel uses the panel's icon. */
+const ICONS: Record<string, ReactNode> = { papers: PanelIcons.papers, reminders: PanelIcons.reminders }
+
+export function Plugins({ active, onHead }: { active: boolean; onHead: (head: ConnectorsHead | null) => void }) {
+  const toast = useToast()
+  const [list, setList] = useState<PluginInfo[] | Error | null>(null)
+  const [detailId, setDetailId] = useState<string | null>(null)
+
+  const load = useCallback(async () => {
+    try {
+      setList(await api.plugins())
+    } catch (error) {
+      setList(error instanceof Error ? error : new Error(String(error)))
+    }
+  }, [])
+  useEffect(() => {
+    if (active) void load()
+  }, [active, load])
+
+  const opened = Array.isArray(list) ? list.find(p => p.id === detailId) : undefined
+  useEffect(() => {
+    onHead(active && opened ? { title: opened.name, back: () => setDetailId(null) } : null)
+  }, [active, opened, onHead])
+
+  const replace = (updated: PluginInfo) => setList(current => (Array.isArray(current) ? current.map(p => (p.id === updated.id ? updated : p)) : current))
+
+  const setEnabled = async (p: PluginInfo, enabled: boolean) => {
+    try {
+      replace(await api.setPluginEnabled(p.id, enabled))
+      toast('info', enabled ? `${p.name} 已打开` : `${p.name} 已关闭，agent 暂时用不了它`)
+    } catch (error) {
+      toast('error', cleanError(error))
+    }
+  }
+
+  let body: ReactNode
+  if (list === null) body = <div className="empty">加载中…</div>
+  // core's ApiError carries the HTTP status; a gateway from before plugin settings answers 404.
+  else if (list instanceof Error && (list as Error & { status?: number }).status === 404) body = <div className="empty">这个服务器还不支持插件设置，请先更新 circle-gateway。</div>
+  else if (list instanceof Error) body = <div className="empty">读取失败：{cleanError(list)}</div>
+  else if (opened)
+    body = (
+      <>
+        <div className="conn-head">
+          <PluginIcon id={opened.id} />
+          <div className="conn-info">
+            <div className="conn-name">{opened.name}</div>
+            <div className="conn-desc">{opened.description}</div>
+            <div className="conn-meta">{opened.enabled ? '已打开' : '已关闭：agent 看不到它的任何功能'}</div>
+          </div>
+          <div className="conn-actions">
+            <Switch label={opened.name} on={opened.enabled} onChange={on => setEnabled(opened, on)} />
+          </div>
+        </div>
+        <ToolPermissions
+          tools={opened.tools}
+          disabled={!opened.enabled}
+          onPolicy={async (tool: string, policy: ToolPolicy) => replace(await api.setPluginToolPolicy(opened.id, tool, policy))}
+        />
+        <p className="muted small conn-note">
+          {opened.enabled ? '设为「允许」的写入和删除，仍会先经过自动审查，看起来可疑的操作还是会问你。设为「不允许」的功能，agent 看不到。' : '打开插件后，这些权限设置照旧生效。'}
+        </p>
+      </>
+    )
+  else
+    body = (
+      <>
+        <ul className="conn-list">
+          {list.map(p => (
+            <li
+              key={p.id}
+              className="conn-row clickable"
+              onClick={event => {
+                if ((event.target as HTMLElement).closest('.conn-actions')) return
+                setDetailId(p.id)
+              }}
+            >
+              <PluginIcon id={p.id} />
+              <div className="conn-main">
+                <div className="conn-info">
+                  <button type="button" className="conn-name" aria-label={`${p.name}：权限和设置`}>
+                    {p.name}
+                  </button>
+                  <div className="conn-desc">{p.description}</div>
+                  <div className="conn-meta">{summary(p)}</div>
+                </div>
+                <div className="conn-actions">
+                  <Switch label={p.name} on={p.enabled} onChange={on => setEnabled(p, on)} />
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <p className="muted small conn-note">插件是 agent 自带的能力，不用连接账号。点开一个插件，可以给它的每个功能单独设权限。</p>
+      </>
+    )
+
+  return (
+    <section className="pane" hidden={!active}>
+      <div>{body}</div>
+    </section>
+  )
+}
+
+/** "7 个功能 · 1 个先问我": what the list row says about a plugin's settings. */
+function summary(p: PluginInfo): string {
+  if (!p.enabled) return '已关闭'
+  const ask = p.tools.filter(t => t.policy === 'ask').length
+  const deny = p.tools.filter(t => t.policy === 'deny').length
+  return [`${p.tools.length} 个功能`, ask ? `${ask} 个先问我` : '', deny ? `${deny} 个不允许` : ''].filter(Boolean).join(' · ')
+}
+
+function PluginIcon({ id }: { id: string }) {
+  return <span className="conn-icon plugin-icon">{ICONS[id] ?? PanelIcons.chat}</span>
+}
+
+/** An on/off switch (a checkbox styled as one, so keyboards and screen readers get a real control). */
+function Switch({ label, on, onChange }: { label: string; on: boolean; onChange: (on: boolean) => Promise<void> }) {
+  const [saving, setSaving] = useState(false)
+  return (
+    <label className="switch" title={on ? '关闭' : '打开'}>
+      <input
+        type="checkbox"
+        role="switch"
+        aria-label={`${label}：${on ? '已打开' : '已关闭'}`}
+        checked={on}
+        disabled={saving}
+        onChange={async event => {
+          setSaving(true)
+          try {
+            await onChange(event.target.checked)
+          } finally {
+            setSaving(false)
+          }
+        }}
+      />
+      <span className="switch-track" aria-hidden="true" />
+    </label>
+  )
+}
