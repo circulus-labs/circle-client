@@ -1739,12 +1739,15 @@ body[data-platform='macos'] .app .topbar {
   .dock {
     background: none;
   }
-  /* iOS zooms the page into any field under 16px when it gets focus. */
+  /* iOS zooms the page into any field under 16px when it gets focus, and stays zoomed after the
+     keyboard closes. Important, because component styles size their fields for desktop (the
+     settings search, connector policy selects, model key fields and the 文献 inputs are 14px)
+     with selectors more specific than these. */
   input,
   textarea,
   select,
   .composer textarea {
-    font-size: 16px;
+    font-size: 16px !important;
   }
 }
 
