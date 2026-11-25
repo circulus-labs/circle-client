@@ -6,6 +6,10 @@
 //   `symbol` is an SF Symbol name; an `action` tab (e.g. settings) fires `select` but does not
 //   become the selected tab. An empty list removes the bar.
 // Native → page: event `select` { id }
+//
+// It also removes WebKit's input accessory toolbar (∧ ∨ ✓ above the keyboard, made for stepping
+// through web forms). Circle is a chat app: tap the field, type, send; the keyboard closes when
+// you touch the conversation (see Conversation.tsx), as in Messages.
 import SwiftRs
 import SwiftUI
 import Tauri
@@ -106,6 +110,32 @@ struct GlassCapsule: ViewModifier {
   }
 }
 
+/// Supplies the `inputAccessoryView` getter for the content view subclass below.
+private final class NoAccessoryView: NSObject {
+  @objc var inputAccessoryView: UIView? { nil }
+}
+
+/// WebKit asks its content view (a private `WKContentView` inside the scroll view) which toolbar to
+/// show over the keyboard. Swap that one view's class for a subclass answering "none"; the
+/// subclass is made once and only overrides that getter, so everything else is unchanged.
+private func hideInputAccessory(in webview: WKWebView) {
+  guard
+    let content = webview.scrollView.subviews.first(where: { String(describing: type(of: $0)).hasPrefix("WKContent") }),
+    let base = object_getClass(content)
+  else { return }
+  let name = "\(NSStringFromClass(base))_CircleNoAccessory"
+  var subclass: AnyClass? = NSClassFromString(name)
+  if subclass == nil, let made = objc_allocateClassPair(base, name, 0) {
+    let selector = #selector(getter: NoAccessoryView.inputAccessoryView)
+    if let method = class_getInstanceMethod(NoAccessoryView.self, selector) {
+      class_addMethod(made, selector, method_getImplementation(method), method_getTypeEncoding(method))
+    }
+    objc_registerClassPair(made)
+    subclass = made
+  }
+  if let subclass { object_setClass(content, subclass) }
+}
+
 class GlassPlugin: Plugin {
   private let model = TabModel()
   private var host: UIHostingController<TabBar>?
@@ -113,6 +143,7 @@ class GlassPlugin: Plugin {
 
   override func load(webview: WKWebView) {
     self.webview = webview
+    hideInputAccessory(in: webview)
     model.onSelect = { [weak self] id in
       try? self?.trigger("select", data: SelectEvent(id: id))
     }

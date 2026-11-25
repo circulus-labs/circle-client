@@ -104,6 +104,7 @@ CI 要能读 circle-gateway（core 依赖它的 `@circle/protocol`）：在 circ
 
 - **和桌面端一样的**：React 界面、`shell.ts`、client-core、HTTP / WebSocket 插件、配置和缓存的 JSON 文件。设备凭证存在 iOS 钥匙串（同一个 `keyring` crate）
 - **Liquid Glass 标签栏是原生的**：`src-tauri/plugins/glass` 是个小 Tauri 插件，用 SwiftUI 的 `glassEffect`（iOS 26；更早的系统退回毛玻璃材质）在 WKWebView 上面画标签栏，所以它能真正折射下面滚过的对话。页面通过 `CircleBridge.nativeTabs` 把面板列表交给它，点了哪个再通过 `select` 事件告诉页面；调用失败时页面照旧显示 CSS 标签栏
+- **去掉了键盘上方的 ∧ ∨ ✓ 工具条**：那是 WebKit 给网页表单准备的，聊天 app 用不上（点输入框、打字、点发送就行），接实体键盘时它还会单独停在屏幕底部压住标签栏。也在 glass 插件里做：把 WebKit 内容视图换成一个 `inputAccessoryView` 返回 nil 的子类。没有 ✓ 以后，在对话区域点一下或滑一下就收起键盘（`Conversation.tsx`，只对触屏、只对输入框生效），和「信息」一样
 - **页面里的 iOS 适配**（`styles/app.css` 末尾，`body[data-platform='ios']`）：铺满全屏、避开安全区（`viewport-fit=cover`）；顶栏去掉，logo 和连接状态变成浮在内容上的玻璃按钮；输入框是半透明毛玻璃；触屏上隐藏快捷键提示；输入框字号 16px（小于 16px 时 iOS 聚焦会放大页面）；设置是从底部滑上来的面板，打开弹窗（设置、看图）时原生标签栏会淡出让开。网页里的这些只能是毛玻璃（CSS 做不了折射），只有原生画的部分才是真 Liquid Glass
 - **还没做**：主屏角标和推送（APNs）、下滑关闭设置面板的手势、保存附件（iOS 上的保存对话框还没试）、iPad 布局、真机签名（要 Apple Developer 团队，`bundle.iOS.developmentTeam`）
 
