@@ -105,6 +105,17 @@ export class GatewayApi {
     return this.request('PUT', `/v1/plugins/${encodeURIComponent(id)}/tools/${encodeURIComponent(tool)}`, body)
   }
 
+  /** Hands a plugin's key to the agent's credential store through the server; returns the plugin's updated info (key states only). */
+  setPluginKey(id: string, name: string, value: string): Promise<PluginInfo> {
+    const body: CredentialRequest = { value }
+    return this.request('PUT', `/v1/plugins/${encodeURIComponent(id)}/keys/${encodeURIComponent(name)}`, body)
+  }
+
+  /** Removes a plugin's key from the agent's credential store. */
+  deletePluginKey(id: string, name: string): Promise<PluginInfo> {
+    return this.request('DELETE', `/v1/plugins/${encodeURIComponent(id)}/keys/${encodeURIComponent(name)}`)
+  }
+
   async reminders(): Promise<Reminder[]> {
     return (await this.request<RemindersResponse>('GET', '/v1/reminders')).reminders
   }

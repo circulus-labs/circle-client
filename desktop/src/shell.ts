@@ -188,6 +188,8 @@ export async function createShell(): Promise<CircleBridge> {
     plugins: () => client.plugins(),
     setPluginEnabled: (id, enabled) => client.setPluginEnabled(id, enabled),
     setPluginToolPolicy: (id, tool, policy) => client.setPluginToolPolicy(id, tool, policy),
+    setPluginKey: (id, name, value) => client.setPluginKey(id, name, value),
+    deletePluginKey: (id, name) => client.deletePluginKey(id, name),
     settings: () => client.settings(),
     updateSettings: patch => client.updateSettings(patch),
     setCredential: (name, value) => client.setCredential(name, value),

@@ -993,6 +993,11 @@ dialog select.policy:disabled {
 }
 
 /* plugins pane (Plugins.tsx): the rows and page reuse the connectors' styles */
+.perm-desc a {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 .plugin-icon {
   border-radius: 10px;
   background: var(--surface-2);

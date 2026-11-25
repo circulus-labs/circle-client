@@ -1,8 +1,11 @@
 // Plugins pane: the agent's Circle plugins (文献, 日程 …). Each can be turned off, and each of its
 // tools set to 允许 / 先问我 / 不允许, the same way as a connector's (see Connectors.tsx). The
 // list opens one plugin's page, like the connectors pane.
+//
+// A plugin's page also has its API keys for outside services (文献: OpenAlex, Semantic Scholar),
+// handled like a model provider's key on the 模型 page: write-only, stored in the agent's container.
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { api, cleanError, type PluginInfo, type ToolPolicy } from '../bridge'
+import { api, cleanError, type PluginInfo, type PluginKey, type ToolPolicy } from '../bridge'
 import { PanelIcons } from '../icons'
 import { useToast } from '../toasts'
 import { ToolPermissions, type ConnectorsHead } from './Connectors'
@@ -61,6 +64,7 @@ export function Plugins({ active, onHead }: { active: boolean; onHead: (head: Co
             <Switch label={opened.name} on={opened.enabled} onChange={on => setEnabled(opened, on)} />
           </div>
         </div>
+        {opened.keys.length > 0 && <PluginKeys plugin={opened} onChanged={replace} />}
         <ToolPermissions
           tools={opened.tools}
           disabled={!opened.enabled}
@@ -108,6 +112,100 @@ export function Plugins({ active, onHead }: { active: boolean; onHead: (head: Co
     <section className="pane" hidden={!active}>
       <div>{body}</div>
     </section>
+  )
+}
+
+/** The plugin's keys: set, replace or remove each one. The value never comes back, only the last 4 characters. */
+function PluginKeys({ plugin, onChanged }: { plugin: PluginInfo; onChanged: (updated: PluginInfo) => void }) {
+  const toast = useToast()
+  const [editing, setEditing] = useState<string | null>(null)
+  const [value, setValue] = useState('')
+  const [busy, setBusy] = useState(false)
+  // The server reports key states only while the agent is online and can tell.
+  const known = plugin.keys.every(k => k.status !== undefined)
+
+  const save = async (key: PluginKey) => {
+    setBusy(true)
+    try {
+      onChanged(await api.setPluginKey(plugin.id, key.name, value))
+      setEditing(null)
+      setValue('')
+      toast('info', '已保存。key 存在 agent 的容器里，服务器和这台设备都不保留；下次搜索就会用上。')
+    } catch (error) {
+      toast('error', cleanError(error))
+    }
+    setBusy(false)
+  }
+
+  const remove = async (key: PluginKey) => {
+    if (!confirm(`删除 ${key.title} 的 key？`)) return
+    try {
+      const updated = await api.deletePluginKey(plugin.id, key.name)
+      onChanged(updated)
+      const after = updated.keys.find(k => k.name === key.name)?.status
+      toast('info', after?.configured ? `已删除。agent 的部署环境里还有一个 ${key.name}，现在用的是那个。` : '已删除')
+    } catch (error) {
+      toast('error', cleanError(error))
+    }
+  }
+
+  return (
+    <>
+      <h4 className="conn-section">API key</h4>
+      <ul className="perm-list">
+        {plugin.keys.map(key => {
+          const status = key.status
+          return (
+            <li key={key.name} className="perm-row key-row">
+              <div className="perm-text">
+                <div className="perm-title">{key.title}</div>
+                <div className="perm-desc">{key.description}</div>
+                <div className="perm-desc">
+                  <code>{key.name}</code>
+                  {status === undefined ? '' : status.configured ? ` · 已设置${status.hint ? ` ${status.hint}` : ''}${status.source === 'env' ? '（来自部署环境）' : ''}` : ' · 未设置'}
+                  {key.url && !status?.configured && (
+                    <>
+                      {' · '}
+                      <a href={key.url}>去申请</a>
+                    </>
+                  )}
+                </div>
+                {editing === key.name && (
+                  <form
+                    className="key-edit"
+                    onSubmit={e => {
+                      e.preventDefault()
+                      if (value.trim()) void save(key)
+                    }}
+                  >
+                    <input type="password" autoComplete="off" spellCheck={false} autoFocus value={value} onChange={e => setValue(e.target.value)} placeholder="粘贴 key" aria-label={`${key.title} key`} />
+                    <button type="submit" className="primary small" disabled={busy || !value.trim()}>
+                      保存
+                    </button>
+                    <button type="button" className="ghost small" onClick={() => (setEditing(null), setValue(''))}>
+                      取消
+                    </button>
+                  </form>
+                )}
+              </div>
+              {editing !== key.name && (
+                <div className="key-actions">
+                  <button type="button" className="ghost small" disabled={!known} onClick={() => (setEditing(key.name), setValue(''))}>
+                    {status?.configured ? '更换' : '设置'}
+                  </button>
+                  {status?.source === 'store' && (
+                    <button type="button" className="ghost small danger" onClick={() => remove(key)}>
+                      删除
+                    </button>
+                  )}
+                </div>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+      {!known && <p className="conn-empty">agent 在线时才能看到和设置 key。</p>}
+    </>
   )
 }
 

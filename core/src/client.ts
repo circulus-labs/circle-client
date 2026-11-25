@@ -309,6 +309,14 @@ export class CircleClient extends Emitter<ClientEvents> {
     return this.api().setPluginToolPolicy(id, tool, policy)
   }
 
+  setPluginKey(id: string, name: string, value: string): Promise<PluginInfo> {
+    return this.api().setPluginKey(id, name, value)
+  }
+
+  deletePluginKey(id: string, name: string): Promise<PluginInfo> {
+    return this.api().deletePluginKey(id, name)
+  }
+
   // ------------------------------------------------------------------ model settings
 
   settings(): Promise<SettingsResponse> {
