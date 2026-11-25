@@ -40,6 +40,18 @@ export function Conversation({ items, ctx, running, follow, dock }: { items: Tim
     return () => observer.disconnect()
   }, [])
 
+  // The list gets shorter when the on-screen keyboard comes up (or the window shrinks); stay on
+  // the newest message if you were there.
+  useEffect(() => {
+    const el = scroller.current
+    if (!el) return
+    const observer = new ResizeObserver(() => {
+      if (stick.current) toBottom()
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+
   const onScroll = () => {
     const el = scroller.current!
     const distance = el.scrollHeight - el.scrollTop - el.clientHeight

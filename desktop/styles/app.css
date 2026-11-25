@@ -1898,6 +1898,19 @@ body[data-native-tabs] .dock {
   bottom: var(--tabbar-space);
 }
 
+/* The on-screen keyboard is up (src/keyboard.ts): the page fits the visible area above it instead
+   of WebKit scrolling the whole page up, and the composer sits just above the keyboard, since the
+   tab bar and the home indicator it normally clears are under the keyboard now. */
+body[data-platform='ios'][data-keyboard] {
+  height: var(--keyboard-viewport);
+}
+body[data-platform='ios'][data-keyboard] .app {
+  --tabbar-space: 8px;
+}
+body[data-platform='ios'][data-keyboard] .dock {
+  bottom: var(--tabbar-space);
+}
+
 /* models pane */
 .models-pane .conn-notice {
   margin: 6px 0 0;
