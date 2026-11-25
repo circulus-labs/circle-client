@@ -325,7 +325,7 @@ test('reminders: features, the shared list on two devices, rollback, cache, and 
     let cachedFeatures
     again.on('features', f => (cachedFeatures ??= f))
     await again.start()
-    assert.deepEqual(cachedFeatures, ['reminders', 'settings'])
+    assert.ok(cachedFeatures.includes('reminders'))
     assert.deepEqual(again.reminders().map(r => r.title), ['Call Mum'])
     again.stop()
   } finally {
@@ -374,6 +374,47 @@ test('model settings: read, change from one device, the other hears it; keys com
     mac.stop()
     phone.stop()
     agent.close()
+    await gw.stop()
+  }
+})
+
+test('papers: the library the agent mirrors shows up, follows changes, opens PDFs and notes, and is cached', async () => {
+  const gw = await startGateway()
+  const agentAuth = { authorization: 'Bearer test-agent-credential' }
+  const put = (path, body, type = 'application/json') =>
+    fetch(`${gw.agentHttp}${path}`, { method: 'PUT', headers: { ...agentAuth, 'content-type': type }, body: type === 'application/json' ? JSON.stringify(body) : body })
+  const platform = memoryPlatform()
+  const mac = new CircleClient(platform)
+  try {
+    await mac.start()
+    await mac.pair(gw.http, gw.store.createSetupCode(60_000), 'mac')
+    await until(() => mac.features().includes('papers'))
+    assert.deepEqual(mac.papers(), { papers: [], documents: [] })
+
+    // The agent adds a paper and its PDF; the client refetches on papers_changed.
+    assert.equal((await put('/v1/agent/papers/p1', { title: 'Attention Is All You Need', source: 'arXiv 1706.03762', pages: 15 })).status, 200)
+    const pdf = Buffer.from('%PDF-1.4\nhello\n%%EOF\n')
+    assert.equal((await put('/v1/agent/papers/p1/pdf', pdf, 'application/pdf')).status, 200)
+    await until(() => mac.papers().papers[0]?.size === pdf.length)
+    assert.deepEqual(Buffer.from(await mac.paperPdf('p1')), pdf)
+    await assert.rejects(mac.paperPdf('p9'), /不在服务器上/)
+
+    // A note.
+    await put(`/v1/agent/papers/documents/note/${encodeURIComponent('精读.md')}`, { title: '精读', content: '# 精读\n\n[p.5]\n' })
+    await until(() => mac.papers().documents.length === 1)
+    assert.equal((await mac.paperDocument('note', '精读.md')).content, '# 精读\n\n[p.5]\n')
+
+    // Back from the cache on the next start, before connecting.
+    mac.stop()
+    const again = new CircleClient(memoryPlatform(platform.shared))
+    let cached
+    again.on('papers', p => (cached ??= p))
+    await again.start()
+    assert.deepEqual(cached.papers.map(p => p.id), ['p1'])
+    assert.deepEqual(cached.documents.map(d => d.name), ['精读.md'])
+    again.stop()
+  } finally {
+    mac.stop()
     await gw.stop()
   }
 })

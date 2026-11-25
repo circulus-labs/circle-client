@@ -11,6 +11,8 @@
 // which decide the sidebar's panels) and the user's reminders: fetched after every `ready`,
 // then kept current by `reminder` / `reminder_deleted` frames. Both are cached for the next
 // start. Reminder changes are applied locally at once and rolled back if the server refuses.
+// The paper library (read-only here; the agent writes it) is fetched after `ready` and again on
+// every `papers_changed` frame, and cached too; PDFs and documents are fetched when opened.
 import {
   ATTACHMENTS_PER_MESSAGE,
   PROTOCOL_VERSION,
@@ -26,6 +28,9 @@ import {
   type InfoResponse,
   type ModelSettings,
   type ModelsResponse,
+  type PaperDocument,
+  type PaperDocumentKind,
+  type PapersResponse,
   type Reminder,
   type ReminderInput,
   type ServerMessage,
@@ -60,6 +65,8 @@ export interface ClientEvents extends Record<string, unknown> {
   reminders: Reminder[]
   /** The model settings changed on the server (any device, a config import, or a rollback). */
   settings: ModelSettings & { lastError?: string }
+  /** The paper library changed; the whole library. */
+  papers: PapersResponse
 }
 
 interface OutboxEntry {
@@ -95,6 +102,9 @@ export class CircleClient extends Emitter<ClientEvents> {
   private readonly reminderMap = new Map<string, Reminder>()
   /** The newest `updatedAt` the server confirmed per reminder; older copies arriving late are ignored. */
   private readonly reminderVersions = new Map<string, number>()
+  private paperLibrary: PapersResponse = { papers: [], documents: [] }
+  /** A papers refetch is running / another one was asked for meanwhile. */
+  private papersFetch: { again: boolean } | undefined
 
   constructor(private readonly platform: Platform) {
     super()
@@ -143,6 +153,20 @@ export class CircleClient extends Emitter<ClientEvents> {
 
   reminders(): Reminder[] {
     return [...this.reminderMap.values()]
+  }
+
+  papers(): PapersResponse {
+    return this.paperLibrary
+  }
+
+  /** A paper's PDF bytes, for the reader. */
+  paperPdf(id: string): Promise<ArrayBuffer> {
+    return this.api().paperPdf(id)
+  }
+
+  /** A note's or translation's Markdown. */
+  paperDocument(kind: PaperDocumentKind, name: string): Promise<PaperDocument> {
+    return this.api().paperDocument(kind, name)
   }
 
   /** Try again now (after waking from sleep, network change, or a click on "reconnect"). */
@@ -351,6 +375,7 @@ export class CircleClient extends Emitter<ClientEvents> {
         this.emit('features', features)
         this.scheduleSave()
       }
+      if (features.includes('papers')) void this.refreshPapers()
       if (!features.includes('reminders')) return
       const list = await api.reminders()
       this.reminderVersions.clear()
@@ -363,6 +388,30 @@ export class CircleClient extends Emitter<ClientEvents> {
       })
     } catch {
       // Offline again or an old server: keep what we have; the next `ready` tries again.
+    }
+  }
+
+  /** Refetches the paper library; changes arriving during a fetch cause one more. */
+  private async refreshPapers(): Promise<void> {
+    if (this.papersFetch) {
+      this.papersFetch.again = true
+      return
+    }
+    this.papersFetch = { again: false }
+    try {
+      do {
+        this.papersFetch.again = false
+        try {
+          this.paperLibrary = await this.api().papers()
+          this.emit('papers', this.paperLibrary)
+          this.scheduleSave()
+        } catch {
+          // Offline or an old server: keep the cached library; the next `ready` tries again.
+          return
+        }
+      } while (this.papersFetch.again)
+    } finally {
+      this.papersFetch = undefined
     }
   }
 
@@ -458,6 +507,9 @@ export class CircleClient extends Emitter<ClientEvents> {
         return
       case 'settings':
         this.emit('settings', message.settings)
+        return
+      case 'papers_changed':
+        void this.refreshPapers()
         return
       case 'error':
         this.emit('toast', { level: 'error', text: errorText(message.code, message.message) })
@@ -599,8 +651,10 @@ export class CircleClient extends Emitter<ClientEvents> {
     this.reminderMap.clear()
     this.reminderVersions.clear()
     this.featureList = []
+    this.paperLibrary = { papers: [], documents: [] }
     this.emit('reminders', [])
     this.emit('features', [])
+    this.emit('papers', this.paperLibrary)
   }
 
   private async loadCache(serverId: string): Promise<void> {
@@ -611,8 +665,10 @@ export class CircleClient extends Emitter<ClientEvents> {
     this.reminderMap.clear()
     this.reminderVersions.clear()
     for (const reminder of Array.isArray(cached?.reminders) ? cached.reminders : []) this.reminderMap.set(reminder.id, reminder)
+    this.paperLibrary = Array.isArray(cached?.papers?.papers) && Array.isArray(cached?.papers?.documents) ? cached.papers : { papers: [], documents: [] }
     this.emit('features', this.featureList)
     this.emit('reminders', this.reminders())
+    this.emit('papers', this.paperLibrary)
   }
 
   private scheduleSave(): void {
@@ -625,7 +681,7 @@ export class CircleClient extends Emitter<ClientEvents> {
     this.saveTimer = undefined
     const serverId = this.config.binding?.serverId
     if (!serverId) return
-    const entry: CacheEntry = { timeline: this.timeline.snapshot(), outbox: this.outbox, features: this.featureList, reminders: this.reminders() }
+    const entry: CacheEntry = { timeline: this.timeline.snapshot(), outbox: this.outbox, features: this.featureList, reminders: this.reminders(), papers: this.paperLibrary }
     void this.platform.cache.set(cacheKey(serverId), entry)
   }
 }
@@ -637,6 +693,7 @@ interface CacheEntry {
   outbox: OutboxEntry[]
   features?: Feature[]
   reminders?: Reminder[]
+  papers?: PapersResponse
 }
 
 /** What the server will make of a patch (see the gateway's reminders.ts), to show it before it answers. */

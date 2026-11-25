@@ -163,6 +163,13 @@ export const PanelIcons = {
       <path d="m8 12.2 2.7 2.7L16 9.4" />
     </svg>
   ),
+  papers: (
+    <svg viewBox="0 0 24 24" className="stroke-icon" aria-hidden="true">
+      <path d="M5 4.5h9.5L19 9v10.5H5z" />
+      <path d="M14.5 4.5V9H19" />
+      <path d="M8.5 13h7M8.5 16.5h4.5" />
+    </svg>
+  ),
   settings: (
     <svg viewBox="0 0 24 24" className="stroke-icon" aria-hidden="true">
       <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />

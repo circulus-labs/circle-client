@@ -10,6 +10,9 @@ import type {
   InfoResponse,
   ModelsResponse,
   PairResponse,
+  PaperDocument,
+  PaperDocumentKind,
+  PapersResponse,
   Reminder,
   ReminderInput,
   RemindersResponse,
@@ -119,6 +122,31 @@ export class GatewayApi {
 
   models(): Promise<ModelsResponse> {
     return this.request('GET', '/v1/models')
+  }
+
+  /** GET /v1/papers: the agent's paper library, with its notes and translations. */
+  papers(): Promise<PapersResponse> {
+    return this.request('GET', '/v1/papers')
+  }
+
+  /** GET /v1/papers/:id/pdf: the PDF's bytes. */
+  async paperPdf(id: string): Promise<ArrayBuffer> {
+    let res: Response
+    try {
+      res = await this.fetchImpl(`${this.baseUrl}/v1/papers/${encodeURIComponent(id)}/pdf`, { headers: this.auth(), signal: AbortSignal.timeout(120_000) })
+    } catch (error) {
+      throw new ApiError(0, `连不上服务器：${(error as Error).message}`)
+    }
+    if (!res.ok) {
+      const body = (await res.json().catch(() => ({}))) as any
+      throw new ApiError(res.status, res.status === 404 ? (body?.message === 'the PDF has not arrived yet' ? 'PDF 还在同步，稍等一下再打开。' : '这篇文献不在服务器上了。') : `HTTP ${res.status}`)
+    }
+    return res.arrayBuffer()
+  }
+
+  /** GET /v1/papers/documents/:kind/:name: a note or translation with its Markdown. */
+  paperDocument(kind: PaperDocumentKind, name: string): Promise<PaperDocument> {
+    return this.request('GET', `/v1/papers/documents/${kind}/${encodeURIComponent(name)}`)
   }
 
   history(since: number, limit = 200): Promise<HistoryResponse> {

@@ -16,6 +16,11 @@ import type {
   ModelInfo,
   ModelSettings,
   ModelsResponse,
+  Paper,
+  PaperDocument,
+  PaperDocumentInfo,
+  PaperDocumentKind,
+  PapersResponse,
   ProviderInfo,
   ReasoningEffort,
   Reminder,
@@ -40,6 +45,11 @@ export type {
   ModelInfo,
   ModelSettings,
   ModelsResponse,
+  Paper,
+  PaperDocument,
+  PaperDocumentInfo,
+  PaperDocumentKind,
+  PapersResponse,
   ProviderInfo,
   ReasoningEffort,
   Reminder,
@@ -58,6 +68,8 @@ export interface AppState {
   /** The server's optional features (they pick the sidebar's panels). */
   features: Feature[]
   reminders: Reminder[]
+  /** The agent's paper library (the 文献 panel). */
+  papers: PapersResponse
 }
 
 export interface Toast {
@@ -112,6 +124,8 @@ export interface CircleBridge {
   setCredential(name: string, value: string): Promise<CredentialStatus>
   deleteCredential(name: string): Promise<CredentialStatus>
   models(): Promise<ModelsResponse>
+  paperPdf(id: string): Promise<ArrayBuffer>
+  paperDocument(kind: PaperDocumentKind, name: string): Promise<PaperDocument>
   signOut(): Promise<AppState>
   reconnect(): Promise<void>
   onStatus(callback: (status: ConnectionStatus) => void): Unsubscribe
@@ -123,6 +137,7 @@ export interface CircleBridge {
   onReminders(callback: (reminders: Reminder[]) => void): Unsubscribe
   /** Model settings changed on the server (another device, a config import, a rollback). */
   onSettings(callback: (settings: ModelSettings & { lastError?: string }) => void): Unsubscribe
+  onPapers(callback: (papers: PapersResponse) => void): Unsubscribe
 }
 
 /** Set once at startup by installBridge(), before the UI renders. */
