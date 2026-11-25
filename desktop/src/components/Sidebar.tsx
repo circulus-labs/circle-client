@@ -20,14 +20,57 @@ function useModalOpen(enabled: boolean): boolean {
   return open
 }
 
+/** Fields that bring up the keyboard (or a picker) and WebKit's input accessory toolbar. */
+function isEditable(element: Element | null): boolean {
+  if (!element) return false
+  if (element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement) return true
+  if (element instanceof HTMLInputElement) return !['button', 'checkbox', 'color', 'file', 'hidden', 'image', 'radio', 'range', 'reset', 'submit'].includes(element.type)
+  return element instanceof HTMLElement && element.isContentEditable
+}
+
+/**
+ * True while the user is typing in a text field. `document.hasFocus()` matters on iOS: a field
+ * focused from code (the composer's autoFocus) has no keyboard until the user taps it, and the
+ * keyboard's ✓ ends editing by blurring the window, not the field.
+ */
+function useEditing(enabled: boolean): boolean {
+  const [editing, setEditing] = useState(false)
+  useEffect(() => {
+    if (!enabled) return
+    // Checked a frame later, so moving focus between two fields does not flicker the bar.
+    let frame = 0
+    const update = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => setEditing(document.hasFocus() && isEditable(document.activeElement)))
+    }
+    update()
+    document.addEventListener('focusin', update)
+    document.addEventListener('focusout', update)
+    window.addEventListener('focus', update)
+    window.addEventListener('blur', update)
+    return () => {
+      cancelAnimationFrame(frame)
+      document.removeEventListener('focusin', update)
+      document.removeEventListener('focusout', update)
+      window.removeEventListener('focus', update)
+      window.removeEventListener('blur', update)
+    }
+  }, [enabled])
+  return editing
+}
+
 /**
  * Mirrors the switcher into the platform's tab bar; true while that bar is in use. The native
  * bar sits above the whole page, so it steps aside while a modal dialog is open, the way an iOS
- * sheet covers the tab bar.
+ * sheet covers the tab bar, and while a text field has focus: the keyboard covers a system tab
+ * bar, and WebKit's input accessory toolbar (∧ ∨ ✓; on its own at the bottom of the screen with
+ * a hardware keyboard) would otherwise sit on top of ours. iOS reports that toolbar as a
+ * zero-height keyboard, so the native side cannot tell; focus is the reliable signal.
  */
 function useNativeTabs(panels: Panel[], active: PanelId, badges: Partial<Record<PanelId, number>>, onSelect: (id: PanelId) => void, onSettings: () => void): boolean {
   const [shown, setShown] = useState(false)
   const modal = useModalOpen(api.nativeTabs !== undefined)
+  const editing = useEditing(api.nativeTabs !== undefined)
   const handlers = useRef({ onSelect, onSettings })
   handlers.current = { onSelect, onSettings }
 
@@ -47,11 +90,11 @@ function useNativeTabs(panels: Panel[], active: PanelId, badges: Partial<Record<
     if (!tabs) return
     const counts = badgeKey.split(',').map(Number)
     const items = [...panels.map((p, i) => ({ id: p.id, label: p.label, symbol: p.symbol, badge: counts[i] || undefined })), { ...SETTINGS_TAB, action: true }]
-    tabs.set(modal ? [] : items, active).then(
+    tabs.set(modal || editing ? [] : items, active).then(
       () => setShown(true),
       () => setShown(false),
     )
-  }, [panels, active, badgeKey, modal])
+  }, [panels, active, badgeKey, modal, editing])
 
   useEffect(() => {
     document.body.toggleAttribute('data-native-tabs', shown)
