@@ -1,18 +1,53 @@
 # Circle 桌面端
 
-用 Tauri 2 写的 Circle 桌面客户端：界面是 React + TypeScript，原生的一层是 Rust。只和 circle-gateway 说话（客户端协议 v1），连接、历史缓存、发件箱和设备凭证都交给 [`@circle/client-core`](../core)。选 Tauri 是为了以后做 iOS、Android 时复用同一套界面和外壳（Tauri 2 支持移动端），安装包也小（macOS 约 4 MB）。
+用 Tauri 2 写的 Circle 桌面客户端：界面是 React + TypeScript，原生的一层是 Rust。和 agent 容器里的 home 端到端加密地说话（客户端协议 v1，走中继），连接、加密通道、历史缓存、发件箱和设备凭证都交给 [`@circle/client-core`](../core)。选 Tauri 是为了以后做 iOS、Android 时复用同一套界面和外壳（Tauri 2 支持移动端），安装包也小（macOS 约 4 MB）。
+
+## 运行
+
+需要 Node.js 24.9 或更高、pnpm 10、Rust（`rustup` 装的 stable），以及跑起来的中继和 agent（见 [circle-gateway 的 README](../../circle-gateway/README.md#部署和运行)）。circle-gateway 和 circle-client 放在同一个目录下，都用 **`dev`** 分支。Linux 还要 WebKitGTK 等系统库，见 [Tauri 的说明](https://v2.tauri.app/start/prerequisites/)。
+
+core 通过本地链接用 circle-gateway 里的 `@circle/protocol` 和 `@circle/e2e`，所以先按顺序构建：
+
+```bash
+cd ../../circle-gateway && pnpm install && pnpm build
+cd ../circle-client/core && pnpm install && pnpm build
+cd ../desktop && pnpm install && pnpm dev
+```
+
+`pnpm dev` 起 Vite 开发服务器并打开窗口；改了 `src/` 或 `styles/` 自动刷新，改了 `src-tauri/` 会自动重新编译。第一次编译 Rust 要一两分钟。
+
+**macOS 上编译不过时**：
+- 提示没有同意 Xcode 许可：在终端里运行 `sudo xcodebuild -license`；或者不用 Xcode，改用命令行工具：`export DEVELOPER_DIR=/Library/Developer/CommandLineTools`
+- 装了 conda（miniforge）时，它带的 `ld`、`codesign` 会排在系统的前面导致链接或签名失败：`export PATH=/usr/bin:$PATH`
+
+### 首次连接（端到端加密）
+
+1. 拿配对码：在 circle-gateway 目录里运行下面的命令，复制从 `circle://` 开始到行尾的那一段。已经有配对过的设备时，在它的 设置 → 通用 → 添加设备 里生成。
+
+```bash
+docker compose -f compose.e2e.yaml logs agent | grep -E -A1 'fingerprint|Pair one'
+```
+
+2. 打开 Circle，选**端到端加密**，粘贴配对码，填这台设备的名字，点**配对并连接**。
+3. 到 设置 → 通用，核对 **agent 指纹**和日志里的一致。不一致说明配对码被换过：移除这台设备，重新配对。
+
+配对码是一次性的，等于钥匙，不要发到聊天里。设备私钥和连中继的凭证存在系统钥匙串。
+
+**连 v1 网关**（没有端到端加密）：欢迎页选**连接自己部署的 Circle**，填地址（默认 `http://127.0.0.1:8080`）和设置码，见 [circle-gateway/docs/v1.md](../../circle-gateway/docs/v1.md)。
 
 ## 现在能做什么
 
-- 首次打开：填服务器地址（会先检查是不是 Circle 服务器）、设置码、设备名，配对后进入对话；"登录 Circle" 是给以后的 Circle 云留的，还不能用
+- 首次打开：选**端到端加密**、粘贴配对码，配对后进入对话（也能用地址和设置码连 v1 网关）
+- 密钥（设置 → 密钥）：保存网站登录给 agent 用，每条可以设自动使用或每次先问我；agent 缺登录时对话里弹“需要登录信息”卡片，可以只用这一次。只在端到端模式
+- 浏览器面板：实时看 agent 的浏览器，只能看。只在端到端模式
 - 一条持续的对话：发消息、看回复（Markdown）、看工具调用（点开能看参数和输出）、展开模型的思考过程
 - 附件：输入框左边的 + 选文件，或者把文件拖进窗口、在输入框里粘贴（比如截图）。文件一加进来就上传，输入框上方显示缩略图或文件图标，× 移除，上传失败的点一下重试；全部传完才能发送。每个最大 20 MB，一条消息最多 10 个。发出去的消息里，图片点开看大图，文件点一下用保存对话框存到电脑。PNG / JPEG / WebP / GIF 作为图片交给模型，其他文件存进 agent 的工作区让它自己读
-- 卡片：提问卡片（单选点一下就提交，多选、多问题、自由填写、跳过）和审批卡片（显示要批准的命令；发邮件和存草稿直接显示收件人、主题和正文；整理和删除邮件用一句话说清楚动哪几封）；任何一台设备回答后，其他设备上的卡片一起关闭
+- 卡片：凭据卡片、提问卡片（单选点一下就提交，多选、多问题、自由填写、跳过）和审批卡片（显示要批准的命令；发邮件和存草稿直接显示收件人、主题和正文；整理和删除邮件用一句话说清楚动哪几封）；任何一台设备回答后，其他设备上的卡片一起关闭
 - 停止：agent 在工作时输入框旁边有停止按钮，网关会重启 dsh，对话不丢
 - 断线：顶部状态显示重连倒计时，可以"立即重连"；断网或 agent 离线时发的消息先排队，连上后按顺序送达；网络恢复、窗口回到前台时自动重连
 - 窗口不在前台时，新卡片和回复会发系统通知，程序坞图标显示待处理卡片数；回复里的链接在系统浏览器里打开
 - 侧边栏：左边一条窄栏（参考 Muse），每个面板一个按钮，设置在最下面；窗口窄到 640px 以下（以后的手机）变成底部浮着的玻璃标签栏。显示哪些面板由服务器 `GET /v1/info` 的 `features` 决定（`src/panels.tsx`），旧网关只有"对话"
-- 日程（提醒事项）：和 agent 共用一份列表（存在网关上，agent 离线时也能看、能改）。每条可以不带日期、带某一天或带具体时间；按已过期 / 今天 / 明天 / 以后 / 没有日期分组，勾上的过一会儿收进"已完成"；点一条直接改标题、备注、日期时间，或删除。有过期的，侧边栏按钮上显示数字。带时间的到点时，对话里出现一条"提醒到点"（点它打开日程），agent 随后发消息提醒你；agent 不在线时客户端自己发系统通知
+- 日程（提醒事项）：和 agent 共用一份列表（存在 home，v1 是网关，agent 离线时也能看、能改）。每条可以不带日期、带某一天或带具体时间；按已过期 / 今天 / 明天 / 以后 / 没有日期分组，勾上的过一会儿收进"已完成"；点一条直接改标题、备注、日期时间，或删除。有过期的，侧边栏按钮上显示数字。带时间的到点时，对话里出现一条"提醒到点"（点它打开日程），agent 随后发消息提醒你；agent 不在线时客户端自己发系统通知
 - 文献（论文阅读）：agent 的文献库（`@circle/dsh-papers`，镜像在网关上）。左边是论文、笔记、译文三组列表，顶上可以上传 PDF 或输入 arXiv 编号（都是发一条消息交给 agent 去加）；点一篇在右边打开原文，用 WebView 自带的 PDF 查看器显示，可以翻页、跳到第几页（对照回答里的 `[p.N]`）；"精读全文""找相关文献""存为笔记""翻译""提问"会往对话里发一条写好的请求并切到对话。笔记和译文渲染成 Markdown。为了在页面里显示 PDF，CSP 加了 `frame-src blob:`（只允许页面自己生成的 blob）
 - 设置：通用（服务器、版本、这台设备）、模型（供应商、模型和推理强度；各家 API key，只能写入、最多显示末 4 位；自定义端点，比如 Ollama 和代理。服务器保存，所有设备同步）、连接器（Gmail 的连接、断开、每个工具的权限）、插件（文献、日程等 agent 自带的插件：整体开关，每个工具的权限，和连接器一样分读取 / 写入和删除；插件要用的外部服务 key，比如文献的 OpenAlex，和模型的 key 一样只能写入、最多显示末 4 位；旧网关没有这一项时提示先更新）、权限（只读说明）、设备（可以移除别的设备）、退出
 
@@ -40,40 +75,12 @@ desktop/
 - **和 Electron 版相比的取舍**：设备凭证现在会进到页面的内存里（core 在页面里跑）。页面只加载打包进去的代码，CSP 不允许外部脚本，回复里的 Markdown 经过 DOMPurify，链接都交给系统浏览器打开。
 - 数据目录：macOS 是 `~/Library/Application Support/com.circulus.circle`（`kv/` 是配置，`cache/` 是对话缓存）；钥匙串里的条目叫 `Circle`。从 Electron 版换过来要重新配对一次。
 
-## 运行
-
-需要 Node.js 24.9 或更高、pnpm 10、Rust（`rustup` 装的 stable），以及一个跑起来的自部署服务器（见 [circle-gateway 的 README](../../circle-gateway/README.md)）。Linux 还要 WebKitGTK 等系统库，见 [Tauri 的说明](https://v2.tauri.app/start/prerequisites/)。
-
-core 通过本地链接用 circle-gateway 里的 `@circle/protocol`，所以先按顺序构建：
-
-```bash
-cd ../../circle-gateway && pnpm install && pnpm build
-cd ../circle-client/core && pnpm install && pnpm build
-cd ../desktop && pnpm install && pnpm dev
-```
-
-`pnpm dev` 起 Vite 开发服务器并打开窗口；改了 `src/` 或 `styles/` 自动刷新，改了 `src-tauri/` 会自动重新编译。第一次编译 Rust 要一两分钟。
-
-**macOS 上编译不过时**：
-- 提示没有同意 Xcode 许可：在终端里运行 `sudo xcodebuild -license`；或者不用 Xcode，改用命令行工具：`export DEVELOPER_DIR=/Library/Developer/CommandLineTools`
-- 装了 conda（miniforge）时，它带的 `ld`、`codesign` 会排在系统的前面导致链接或签名失败：`export PATH=/usr/bin:$PATH`
-
-### 首次连接
-
-服务器地址默认是 `http://127.0.0.1:8080`。设置码在服务器上生成，一次性、有有效期：
-
-```bash
-docker compose exec gateway circle-gateway setup-code
-```
-
-（在 circle-gateway 目录里运行。网关第一次启动、还没有任何设备时，也会把设置码打印在 `docker compose logs gateway` 里。）
-
 ## 开发
 
 | 环境变量 | 作用 |
 |---|---|
 | `CIRCLE_PROFILE=dev` | 换一份独立的数据目录和钥匙串条目，不碰日常用的那份 |
-| `CIRCLE_GATEWAY=http://…` | 首次连接时预填的服务器地址 |
+| `CIRCLE_GATEWAY=http://…` | 首次连接 v1 时预填的服务器地址 |
 | `CIRCLE_DEBUG_EVAL_PORT=9440` | 只在 debug 构建里：在本机这个端口上接收一段 JavaScript，在窗口里执行并返回 JSON 结果，用来做自动化测试（WKWebView 没有 DevTools 远程协议）。发布版里没有这段代码 |
 
 `pnpm test` 做类型检查；行为测试在 core 里（`cd ../core && pnpm test`，用假 agent，不花 token）。
@@ -115,14 +122,16 @@ pnpm tauri ios dev            # 起 Vite，在模拟器里打开，改界面自�
 pnpm tauri ios build          # 打包（真机要先配签名团队）
 ```
 
-模拟器和 Mac 共用回环地址，所以服务器地址照样填 `http://127.0.0.1:8080`；`CIRCLE_DEBUG_EVAL_PORT` 要加 `SIMCTL_CHILD_` 前缀才能传进模拟器里的 app，`SIMCTL_CHILD_CIRCLE_DEBUG_EVAL_PORT=9440 pnpm tauri ios dev` 和 `xcrun simctl launch` 都认。
+模拟器和 Mac 共用回环地址，所以中继的 `http://127.0.0.1:8090`（写在配对码里）照样能连；v1 填 `http://127.0.0.1:8080`。`CIRCLE_DEBUG_EVAL_PORT` 要加 `SIMCTL_CHILD_` 前缀才能传进模拟器里的 app，`SIMCTL_CHILD_CIRCLE_DEBUG_EVAL_PORT=9440 pnpm tauri ios dev` 和 `xcrun simctl launch` 都认。
 
 ## 已知限制
 
 - 回复不是逐字出来的，而是一步一整段：dsh 的 SDK 协议没有逐 token 的流
 - 安装包没有签名，第一次打开要手动放行；没有自动更新，新版本要去 Releases 下载
-- 只支持连接自部署服务器
-- 附件要连着服务器才能添加（加进来就上传）；不能直接拖文件夹
+- 只支持连接自部署的中继（或 v1 网关）
+- 端到端模式下没有 Gmail 授权
+- 重启中继后见过断了线却没发现、不自动重连的情况（2026-11-30，原因还没查），退出重开即可
+- 附件要连着 agent 才能添加（加进来就上传）；不能直接拖文件夹
 - 点通知只会弹出通知本身，不会自动把窗口切到前台（桌面端的通知插件不支持点击回调）
 - iOS 还在做（见上面的 iOS 一节），Android 还没开始；手机休眠时的推送（APNs / FCM）也要等移动端
 - 日程的修改要连着服务器（离线时只能看）；还没有日历视图和重复提醒
