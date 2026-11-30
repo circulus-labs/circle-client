@@ -28,6 +28,13 @@ import type {
   ReasoningEffort,
   Reminder,
   ReminderInput,
+  CredentialAnswer,
+  CredentialAnswerResponse,
+  CredentialCard,
+  SecretInfo,
+  SecretInput,
+  SecretPolicy,
+  BrowserViewMessage,
   SettingsPatch,
   SettingsResponse,
   TimelineItem,
@@ -60,6 +67,13 @@ export type {
   ReasoningEffort,
   Reminder,
   ReminderInput,
+  CredentialAnswer,
+  CredentialAnswerResponse,
+  CredentialCard,
+  SecretInfo,
+  SecretInput,
+  SecretPolicy,
+  BrowserViewMessage,
   SettingsPatch,
   SettingsResponse,
   TimelineItem,
@@ -110,6 +124,12 @@ export interface CircleBridge {
   state(): Promise<AppState>
   probe(address: string): Promise<{ baseUrl: string; info: InfoResponse; insecure: boolean }>
   pair(address: string, code: string, name: string): Promise<AppState>
+  /** Plan B: what a circle://pair code says (relay, agent fingerprint), before using it. */
+  inspectPairingCode(code: string): Promise<{ gateway: string; fingerprint: string }>
+  /** Plan B: pair end-to-end through the relay with a code from the agent. */
+  pairE2E(code: string, name: string): Promise<AppState>
+  /** Plan B: a one-time code for adding another device. */
+  pairingCode(): Promise<{ code: string; fingerprint: string; expiresAt: number }>
   send(text: string, attachments: Attachment[]): Promise<string>
   upload(data: ArrayBuffer, name: string, type: string): Promise<Attachment>
   attachment(id: string): Promise<{ data: ArrayBuffer; mimeType: string }>
@@ -135,6 +155,15 @@ export interface CircleBridge {
   setCredential(name: string, value: string): Promise<CredentialStatus>
   deleteCredential(name: string): Promise<CredentialStatus>
   models(): Promise<ModelsResponse>
+  /** Site credentials (feature "secrets"); values go in, never come back. */
+  secrets(): Promise<SecretInfo[]>
+  createSecret(input: SecretInput): Promise<SecretInfo>
+  setSecret(id: string, input: SecretInput): Promise<SecretInfo>
+  deleteSecret(id: string): Promise<void>
+  /** Answers a credential card: the login goes to the agent's browserd, the card closes with its handle. */
+  answerCredential(cardId: string, answer: CredentialAnswer): Promise<CredentialAnswerResponse>
+  /** The agent's browser, live (feature "browser"), until the returned function is called. */
+  watchBrowser(onMessage: (message: BrowserViewMessage) => void, onClose: () => void): Unsubscribe
   paperPdf(id: string): Promise<ArrayBuffer>
   paperDocument(kind: PaperDocumentKind, name: string): Promise<PaperDocument>
   signOut(): Promise<AppState>

@@ -112,6 +112,12 @@ export const NavIcons = {
       <path d="m9 12 2 2 4-4" />
     </svg>
   ),
+  secrets: (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="8" cy="15" r="4.5" />
+      <path d="m11.3 11.7 8.2-8.2M16.5 6.5l2.5 2.5M14 9l2 2" />
+    </svg>
+  ),
   devices: (
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <rect x="2.5" y="4.5" width="14" height="10" rx="1.5" />
@@ -175,6 +181,12 @@ export const PanelIcons = {
       <path d="M8.5 13h7M8.5 16.5h4.5" />
     </svg>
   ),
+  browser: (
+    <svg viewBox="0 0 24 24" className="stroke-icon" aria-hidden="true">
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M3.5 12h17M12 3.5c2.4 2.4 3.5 5.2 3.5 8.5s-1.1 6.1-3.5 8.5c-2.4-2.4-3.5-5.2-3.5-8.5S9.6 5.9 12 3.5Z" />
+    </svg>
+  ),
   settings: (
     <svg viewBox="0 0 24 24" className="stroke-icon" aria-hidden="true">
       <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
@@ -213,5 +225,29 @@ export const TrashIcon = () => (
 export const ChevronIcon = ({ open }: { open: boolean }) => (
   <svg viewBox="0 0 24 24" className="stroke-icon chevron" data-open={open} width="14" height="14" aria-hidden="true">
     <path d="m9 6 6 6-6 6" />
+  </svg>
+)
+
+export const GlobeIcon = () => (
+  <svg viewBox="0 0 24 24" className="stroke-icon" width="18" height="18" aria-hidden="true">
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M3.5 12h17M12 3.5c2.4 2.4 3.5 5.2 3.5 8.5s-1.1 6.1-3.5 8.5c-2.4-2.4-3.5-5.2-3.5-8.5S9.6 5.9 12 3.5Z" />
+  </svg>
+)
+
+/** A shield with a lock: the user's saved logins. */
+export const VaultIcon = ({ size = 22 }: { size?: number }) => (
+  <svg viewBox="0 0 24 24" className="stroke-icon" width={size} height={size} aria-hidden="true">
+    <path d="M12 3 5 6v5c0 4.4 3 8.3 7 9.5 4-1.2 7-5.1 7-9.5V6l-7-3Z" />
+    <rect x="9.25" y="11" width="5.5" height="4.5" rx="1" />
+    <path d="M10.5 11V9.6a1.5 1.5 0 0 1 3 0V11" />
+  </svg>
+)
+
+export const EyeIcon = ({ off = false }: { off?: boolean }) => (
+  <svg viewBox="0 0 24 24" className="stroke-icon" width="18" height="18" aria-hidden="true">
+    <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
+    <circle cx="12" cy="12" r="3" />
+    {off && <path d="M4 4l16 16" />}
   </svg>
 )

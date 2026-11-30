@@ -1,6 +1,8 @@
 export { ApiError, GatewayApi, NotAGatewayError } from './api.js'
 export { applyPatch, CircleClient, type ClientEvents, type ConnectionStatus } from './client.js'
 export { CONFIG_KEY, CREDENTIAL_KEY, isInsecureRemote, migrateConfig, normalizeBaseUrl, type Binding, type ClientConfig } from './config.js'
+export { E2ETransport } from './e2e.js'
+export type { WebSocketConstructor } from '@circle/e2e'
 export { Emitter, type CacheStore, type KeyValueStore, type Platform, type SecretStore, type SocketFactory } from './platform.js'
 export { Timeline, type TimelineItem, type TimelineSnapshot } from './timeline.js'
 export type * from '@circle/protocol'

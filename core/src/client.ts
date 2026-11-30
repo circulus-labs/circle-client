@@ -26,6 +26,10 @@ import {
   type DeviceInfo,
   type Feature,
   type InfoResponse,
+  type CredentialAnswer,
+  type CredentialAnswerResponse,
+  type SecretInfo,
+  type SecretInput,
   type ModelSettings,
   type ModelsResponse,
   type PaperDocument,
@@ -40,6 +44,8 @@ import {
   type PluginInfo,
 } from '@circle/protocol'
 import { ApiError, GatewayApi } from './api.js'
+import { E2EClient, decodePairingCode, fingerprint, type DeviceState } from '@circle/e2e'
+import { E2ETransport } from './e2e.js'
 import { CONFIG_KEY, CREDENTIAL_KEY, emptyConfig, isInsecureRemote, migrateConfig, normalizeBaseUrl, type Binding, type ClientConfig, type DeviceCredential } from './config.js'
 import { Emitter, type Platform } from './platform.js'
 import { Timeline, type TimelineItem, type TimelineSnapshot } from './timeline.js'
@@ -107,6 +113,9 @@ export class CircleClient extends Emitter<ClientEvents> {
   /** A papers refetch is running / another one was asked for meanwhile. */
   private papersFetch: { again: boolean } | undefined
 
+  /** Set for an end-to-end binding: fetch and sockets go through the encrypted channel. */
+  private transport: E2ETransport | undefined
+
   constructor(private readonly platform: Platform) {
     super()
   }
@@ -118,11 +127,15 @@ export class CircleClient extends Emitter<ClientEvents> {
     this.config = migrateConfig(await this.platform.kv.get(CONFIG_KEY))
     const binding = this.config.binding
     if (!binding) return this.setStatus({ phase: 'setup' })
-    this.token = parseCredential(await this.platform.secrets.get(CREDENTIAL_KEY))?.accessToken
-    if (!this.token) {
+    const credential = parseCredential(await this.platform.secrets.get(CREDENTIAL_KEY))
+    this.token = credential?.accessToken
+    this.transport?.close()
+    this.transport = undefined
+    if (!this.token || (binding.e2e && !credential?.e2e)) {
       // Config without a credential (e.g. keychain wiped): treat as signed out.
       return this.setStatus({ phase: 'needs-attention', reason: 'signed-out', detail: '这台设备的凭证不见了，请重新配对。' })
     }
+    if (binding.e2e && credential?.e2e) this.transport = new E2ETransport(deviceState(binding, credential.e2e), this.platform.relaySocket)
     await this.loadCache(binding.serverId)
     this.emit('reset', this.timeline.list())
     this.connect()
@@ -158,6 +171,36 @@ export class CircleClient extends Emitter<ClientEvents> {
 
   papers(): PapersResponse {
     return this.paperLibrary
+  }
+
+  /** The user's site credentials (feature "secrets"), without their values. */
+  secrets(): Promise<SecretInfo[]> {
+    return this.api().secrets()
+  }
+
+  setSecret(id: string, input: SecretInput): Promise<SecretInfo> {
+    return this.api().setSecret(id, input)
+  }
+
+  createSecret(input: SecretInput): Promise<SecretInfo> {
+    return this.api().createSecret(input)
+  }
+
+  /** Answers a credential card with the login it asked for; the card closes with the handle. */
+  answerCredential(cardId: string, answer: CredentialAnswer): Promise<CredentialAnswerResponse> {
+    return this.api().answerCredential(cardId, answer)
+  }
+
+  deleteSecret(id: string): Promise<void> {
+    return this.api().deleteSecret(id)
+  }
+
+  /** The agent's browser, live (feature "browser"): a socket of BrowserViewMessage JSON frames. */
+  openBrowserView(): WebSocket {
+    const binding = this.config.binding
+    if (!binding || !this.token) throw new Error('not set up')
+    const url = `${binding.baseUrl.replace(/^http/, 'ws')}/v1/browser`
+    return this.transport ? this.transport.openSocket(url) : this.platform.openSocket(url, this.token)
   }
 
   /** A paper's PDF bytes, for the reader. */
@@ -208,8 +251,56 @@ export class CircleClient extends Emitter<ClientEvents> {
       device: { id: paired.deviceId, name: deviceName.trim() },
       boundAt: new Date().toISOString(),
     }
-    await this.platform.secrets.set(CREDENTIAL_KEY, JSON.stringify({ accessToken: paired.token } satisfies DeviceCredential))
-    this.token = paired.token
+    this.transport?.close()
+    this.transport = undefined
+    return this.bind(binding, { accessToken: paired.token })
+  }
+
+  /** What a pairing code says, before using it: where the relay is and the agent's fingerprint to compare. */
+  inspectPairingCode(code: string): { gateway: string; fingerprint: string } {
+    const parsed = decodePairingCode(code)
+    return { gateway: parsed.gateway, fingerprint: fingerprint(parsed.agentKey) }
+  }
+
+  /** Pairs end-to-end with the agent named in a pairing code (plan B) and connects. */
+  async pairE2E(code: string, deviceName: string): Promise<Binding> {
+    let paired
+    try {
+      paired = await E2EClient.pair(code.trim(), { name: deviceName.trim(), platform: this.platform.client.platform, ...(this.platform.relaySocket ? { WebSocket: this.platform.relaySocket } : {}) })
+    } catch (error) {
+      const reason = (error as { code?: string }).code
+      if (reason === 'rejected') throw new Error('配对码不对、已经用过或者过期了，也可能不是这个 agent 的码。')
+      if (reason === 'offline') throw new Error('agent 现在不在线，确认容器在运行后再试。')
+      throw new Error(`连不上中继：${(error as Error).message}`)
+    }
+    const { state } = paired
+    const info = (await paired.client.request('GET', '/v1/info')).json<InfoResponse>()
+    const binding: Binding = {
+      kind: 'self-hosted',
+      baseUrl: state.gateway.replace(/\/+$/, ''),
+      serverId: info.serverId,
+      label: `${new URL(state.gateway).host} · 端到端加密`,
+      device: { id: state.deviceId, name: deviceName.trim() },
+      e2e: { agentId: state.agentId, agentKey: state.agentKey, fingerprint: paired.client.agentFingerprint },
+      boundAt: new Date().toISOString(),
+    }
+    this.transport?.close()
+    this.transport = new E2ETransport(state, this.platform.relaySocket, paired.client)
+    // The gateway credential is not used end to end: the agent's endpoint knows the device by its key.
+    return this.bind(binding, { accessToken: 'e2e', e2e: { deviceSecret: state.deviceSecret, relayToken: state.relayToken } })
+  }
+
+  /** End-to-end bindings: a one-time pairing code (from the agent) for adding another device. */
+  async createPairingCode(): Promise<{ code: string; fingerprint: string; expiresAt: number }> {
+    if (!this.transport) throw new Error('这台设备不是用配对码连接的。')
+    const res = await (await this.transport.ensure()).request('POST', '/e2e/pairing')
+    if (res.status !== 200) throw new Error(`agent 没有给出配对码（HTTP ${res.status}）`)
+    return res.json()
+  }
+
+  private async bind(binding: Binding, credential: DeviceCredential): Promise<Binding> {
+    await this.platform.secrets.set(CREDENTIAL_KEY, JSON.stringify(credential))
+    this.token = credential.accessToken
     this.config = { ...this.config, binding }
     await this.platform.kv.set(CONFIG_KEY, this.config)
     this.timeline = new Timeline()
@@ -447,7 +538,7 @@ export class CircleClient extends Emitter<ClientEvents> {
     const url = `${binding.baseUrl.replace(/^http/, 'ws')}/v1/client`
     let socket: WebSocket
     try {
-      socket = this.platform.openSocket(url, this.token)
+      socket = this.transport ? this.transport.openSocket(url) : this.platform.openSocket(url, this.token)
     } catch (error) {
       return this.retry((error as Error).message)
     }
@@ -611,6 +702,8 @@ export class CircleClient extends Emitter<ClientEvents> {
     if (this.retryTimer) clearTimeout(this.retryTimer)
     if (this.saveTimer) clearTimeout(this.saveTimer)
     this.token = undefined
+    this.transport?.close()
+    this.transport = undefined
     this.config = { ...this.config, binding: null }
     await this.platform.kv.set(CONFIG_KEY, this.config)
     await this.platform.secrets.delete(CREDENTIAL_KEY)
@@ -628,7 +721,7 @@ export class CircleClient extends Emitter<ClientEvents> {
   private api(): GatewayApi {
     const binding = this.config.binding
     if (!binding) throw new Error('not set up')
-    return new GatewayApi(binding.baseUrl, this.token, this.platform.fetch)
+    return new GatewayApi(binding.baseUrl, this.token, this.transport?.fetch ?? this.platform.fetch)
   }
 
   private sendFrame(message: ClientMessage): void {
@@ -773,5 +866,17 @@ function parseCredential(raw: string | undefined): DeviceCredential | undefined 
     return typeof value?.accessToken === 'string' ? value : undefined
   } catch {
     return undefined
+  }
+}
+
+function deviceState(binding: Binding, secret: NonNullable<DeviceCredential['e2e']>): DeviceState {
+  return {
+    v: 1,
+    gateway: binding.baseUrl,
+    agentId: binding.e2e!.agentId,
+    agentKey: binding.e2e!.agentKey,
+    deviceSecret: secret.deviceSecret,
+    relayToken: secret.relayToken,
+    deviceId: binding.device.id,
   }
 }

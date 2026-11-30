@@ -19,6 +19,11 @@ import type {
   Reminder,
   ReminderInput,
   RemindersResponse,
+  CredentialAnswer,
+  CredentialAnswerResponse,
+  SecretInfo,
+  SecretInput,
+  SecretsResponse,
   SettingsPatch,
   SettingsResponse,
   ToolPolicy,
@@ -130,6 +135,30 @@ export class GatewayApi {
 
   async deleteReminder(id: string): Promise<void> {
     await this.request('DELETE', `/v1/reminders/${encodeURIComponent(id)}`)
+  }
+
+  /** GET /v1/secrets: the user's site credentials, without their values. */
+  async secrets(): Promise<SecretInfo[]> {
+    return (await this.request<SecretsResponse>('GET', '/v1/secrets')).secrets
+  }
+
+  /** POST /v1/secrets: a new credential; the server picks its handle. */
+  createSecret(input: SecretInput): Promise<SecretInfo> {
+    return this.request('POST', '/v1/secrets', input)
+  }
+
+  /** POST /v1/cards/:id/credential: the login a credential card asked for, straight to the agent's browserd. */
+  answerCredential(cardId: string, answer: CredentialAnswer): Promise<CredentialAnswerResponse> {
+    return this.request('POST', `/v1/cards/${encodeURIComponent(cardId)}/credential`, answer)
+  }
+
+  /** PUT /v1/secrets/:id: change a credential; an empty password keeps the stored one. */
+  setSecret(id: string, input: SecretInput): Promise<SecretInfo> {
+    return this.request('PUT', `/v1/secrets/${encodeURIComponent(id)}`, input)
+  }
+
+  async deleteSecret(id: string): Promise<void> {
+    await this.request('DELETE', `/v1/secrets/${encodeURIComponent(id)}`)
   }
 
   settings(): Promise<SettingsResponse> {

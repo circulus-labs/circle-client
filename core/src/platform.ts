@@ -1,5 +1,6 @@
 // What a platform (desktop, web, mobile) provides to the core. The core never touches disk,
 // keychains or sockets directly; see docs/connection-state.md §3.
+import type { WebSocketConstructor } from '@circle/e2e'
 
 /** Device credential storage: OS keychain on desktop/mobile. Values are small strings. */
 export interface SecretStore {
@@ -32,6 +33,12 @@ export interface Platform {
   openSocket: SocketFactory
   /** Defaults to globalThis.fetch. */
   fetch?: typeof fetch
+  /**
+   * A browser-style WebSocket that carries binary frames and subprotocols, for the end-to-end
+   * encrypted connection through a relay (devices paired with a pairing code). Defaults to
+   * globalThis.WebSocket.
+   */
+  relaySocket?: WebSocketConstructor
   /** Shown to the gateway in `hello` and as the default device name. */
   client: { name: string; version: string; platform: string }
 }

@@ -6,20 +6,39 @@ import { useToast } from '../toasts'
 
 export function General({ binding }: { binding: Binding }) {
   const [version, setVersion] = useState('…')
+  const [pairing, setPairing] = useState<{ code: string; expiresAt: number } | undefined>()
+  const [pairingError, setPairingError] = useState('')
+  const e2e = binding.e2e
   useEffect(() => {
+    // An end-to-end binding's address is the relay, which is not a gateway and has nothing to say.
+    if (e2e) return setVersion('端到端加密（中继只转发密文）')
     api.probe(binding.baseUrl).then(
       ({ info }) => setVersion(`circle-gateway ${info.version} · 协议 v${info.protocol}`),
       () => setVersion('暂时读不到'),
     )
-  }, [binding.baseUrl])
+  }, [binding.baseUrl, e2e])
+  const newPairingCode = async () => {
+    setPairingError('')
+    try {
+      setPairing(await api.pairingCode())
+    } catch (error) {
+      setPairingError(cleanError(error))
+    }
+  }
   return (
     <section className="pane">
       <h4>服务器</h4>
       <div className="group">
         <div className="row-item">
-          <span className="label">地址</span>
+          <span className="label">{e2e ? '中继' : '地址'}</span>
           <span className="value">{binding.baseUrl}</span>
         </div>
+        {e2e && (
+          <div className="row-item">
+            <span className="label">agent 指纹</span>
+            <code className="value">{e2e.fingerprint}</code>
+          </div>
+        )}
         <div className="row-item">
           <span className="label">服务器 id</span>
           <code className="value">{binding.serverId}</code>
@@ -36,6 +55,29 @@ export function General({ binding }: { binding: Binding }) {
           <span className="value">{binding.device.name}</span>
         </div>
       </div>
+      {e2e && (
+        <>
+          <h4>添加设备</h4>
+          <div className="group">
+            <div className="row-item">
+              <span className="label">配对码</span>
+              <button type="button" className="ghost" onClick={() => void newPairingCode()}>
+                生成
+              </button>
+            </div>
+            {pairing && (
+              <div className="row-item">
+                <code className="value" style={{ userSelect: 'all', wordBreak: 'break-all' }}>
+                  {pairing.code}
+                </code>
+              </div>
+            )}
+          </div>
+          <p className="muted">
+            {pairingError || (pairing ? `在新设备的欢迎页选"端到端加密"，粘贴上面这串。只能用一次，${timeOf(pairing.expiresAt)} 前有效。` : '配对码由 agent 生成，经过加密通道送到这里，中继看不到。')}
+          </p>
+        </>
+      )}
     </section>
   )
 }
