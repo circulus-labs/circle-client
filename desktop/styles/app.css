@@ -1925,6 +1925,18 @@ body[data-platform='ios'] .app main {
 body[data-platform='ios'] .app .panel-scroll {
   padding-top: calc(var(--top-space) + 12px);
 }
+/* The 文献 panel scrolls in its own columns, not .panel-scroll; their tops need the same room.
+   Side by side (iPad), both the list and an open paper's header start at the top; stacked
+   (phones), the paper sits below the list and is already clear. */
+body[data-platform='ios'] .app .papers-list,
+body[data-platform='ios'] .app .paper-head {
+  padding-top: calc(var(--top-space) + 12px);
+}
+@media (max-width: 720px) {
+  body[data-platform='ios'] .app .paper-head {
+    padding-top: 24px;
+  }
+}
 
 /* The composer and the jump button: glass over the conversation. */
 body[data-platform='ios'] .composer {
