@@ -37,6 +37,7 @@ import {
   type SettingsPatch,
   type SettingsResponse,
   type ToolPolicy,
+  type PluginInfo,
 } from '@circle/protocol'
 import { ApiError, GatewayApi } from './api.js'
 import { CONFIG_KEY, CREDENTIAL_KEY, emptyConfig, isInsecureRemote, migrateConfig, normalizeBaseUrl, type Binding, type ClientConfig, type DeviceCredential } from './config.js'
@@ -294,6 +295,26 @@ export class CircleClient extends Emitter<ClientEvents> {
 
   disconnectConnector(id: string): Promise<void> {
     return this.api().disconnect(id)
+  }
+
+  plugins(): Promise<PluginInfo[]> {
+    return this.api().plugins()
+  }
+
+  setPluginEnabled(id: string, enabled: boolean): Promise<PluginInfo> {
+    return this.api().setPluginEnabled(id, enabled)
+  }
+
+  setPluginToolPolicy(id: string, tool: string, policy: ToolPolicy): Promise<PluginInfo> {
+    return this.api().setPluginToolPolicy(id, tool, policy)
+  }
+
+  setPluginKey(id: string, name: string, value: string): Promise<PluginInfo> {
+    return this.api().setPluginKey(id, name, value)
+  }
+
+  deletePluginKey(id: string, name: string): Promise<PluginInfo> {
+    return this.api().deletePluginKey(id, name)
   }
 
   // ------------------------------------------------------------------ model settings

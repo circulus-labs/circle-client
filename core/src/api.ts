@@ -13,6 +13,9 @@ import type {
   PaperDocument,
   PaperDocumentKind,
   PapersResponse,
+  PluginEnabledRequest,
+  PluginInfo,
+  PluginsResponse,
   Reminder,
   ReminderInput,
   RemindersResponse,
@@ -83,6 +86,34 @@ export class GatewayApi {
 
   async disconnect(id: string): Promise<void> {
     await this.request('DELETE', `/v1/connectors/${encodeURIComponent(id)}`)
+  }
+
+  /** The agent's plugins with their switches and tool permissions. An older server has none (404). */
+  async plugins(): Promise<PluginInfo[]> {
+    return (await this.request<PluginsResponse>('GET', '/v1/plugins')).plugins
+  }
+
+  /** Turns a plugin on or off; returns its updated info. */
+  setPluginEnabled(id: string, enabled: boolean): Promise<PluginInfo> {
+    const body: PluginEnabledRequest = { enabled }
+    return this.request('PUT', `/v1/plugins/${encodeURIComponent(id)}`, body)
+  }
+
+  /** Sets how one of a plugin's tools may run; returns the plugin's updated info. */
+  setPluginToolPolicy(id: string, tool: string, policy: ToolPolicy): Promise<PluginInfo> {
+    const body: ToolPolicyRequest = { policy }
+    return this.request('PUT', `/v1/plugins/${encodeURIComponent(id)}/tools/${encodeURIComponent(tool)}`, body)
+  }
+
+  /** Hands a plugin's key to the agent's credential store through the server; returns the plugin's updated info (key states only). */
+  setPluginKey(id: string, name: string, value: string): Promise<PluginInfo> {
+    const body: CredentialRequest = { value }
+    return this.request('PUT', `/v1/plugins/${encodeURIComponent(id)}/keys/${encodeURIComponent(name)}`, body)
+  }
+
+  /** Removes a plugin's key from the agent's credential store. */
+  deletePluginKey(id: string, name: string): Promise<PluginInfo> {
+    return this.request('DELETE', `/v1/plugins/${encodeURIComponent(id)}/keys/${encodeURIComponent(name)}`)
   }
 
   async reminders(): Promise<Reminder[]> {

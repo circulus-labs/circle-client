@@ -7,6 +7,9 @@ import type {
   CardResponse,
   ConnectionStatus,
   ConnectorInfo,
+  ConnectorTool,
+  PluginInfo,
+  PluginKey,
   ConnectResponse,
   CredentialStatus,
   CustomProvider,
@@ -37,6 +40,9 @@ export type {
   CardResponse,
   ConnectionStatus,
   ConnectorInfo,
+  ConnectorTool,
+  PluginInfo,
+  PluginKey,
   CredentialStatus,
   CustomProvider,
   DeviceInfo,
@@ -116,6 +122,11 @@ export interface CircleBridge {
   connect(id: string): Promise<ConnectResponse>
   disconnect(id: string): Promise<void>
   setToolPolicy(id: string, tool: string, policy: ToolPolicy): Promise<ConnectorInfo>
+  plugins(): Promise<PluginInfo[]>
+  setPluginEnabled(id: string, enabled: boolean): Promise<PluginInfo>
+  setPluginToolPolicy(id: string, tool: string, policy: ToolPolicy): Promise<PluginInfo>
+  setPluginKey(id: string, name: string, value: string): Promise<PluginInfo>
+  deletePluginKey(id: string, name: string): Promise<PluginInfo>
   createReminder(input: ReminderInput): Promise<Reminder>
   updateReminder(id: string, patch: ReminderInput): Promise<Reminder>
   deleteReminder(id: string): Promise<void>

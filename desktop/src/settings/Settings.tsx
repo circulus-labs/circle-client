@@ -4,13 +4,15 @@ import type { Binding } from '../bridge'
 import { CloseIcon, BackIcon, NavIcons } from '../icons'
 import { Connectors, type ConnectorsHead } from './Connectors'
 import { Models } from './Models'
+import { Plugins } from './Plugins'
 import { Devices, General, Permissions } from './panes'
 
-type Pane = 'general' | 'models' | 'connectors' | 'permissions' | 'devices'
+type Pane = 'general' | 'models' | 'connectors' | 'plugins' | 'permissions' | 'devices'
 const PANES: Array<{ id: Pane; title: string }> = [
   { id: 'general', title: '通用' },
   { id: 'models', title: '模型' },
   { id: 'connectors', title: '连接器' },
+  { id: 'plugins', title: '插件' },
   { id: 'permissions', title: '权限' },
   { id: 'devices', title: '设备' },
 ]
@@ -18,8 +20,9 @@ const PANES: Array<{ id: Pane; title: string }> = [
 export function Settings({ open, binding, onClose, onSignOut }: { open: boolean; binding: Binding; onClose: () => void; onSignOut: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
   const [pane, setPane] = useState<Pane>('general')
-  // The connectors pane can open one connector's page; it reports its title and a way back.
+  // The connectors and plugins panes can open one item's page; each reports its title and a way back.
   const [head, setHead] = useState<ConnectorsHead | null>(null)
+  const [pluginHead, setPluginHead] = useState<ConnectorsHead | null>(null)
 
   useEffect(() => {
     const dialog = ref.current!
@@ -35,7 +38,7 @@ export function Settings({ open, binding, onClose, onSignOut }: { open: boolean;
     onSignOut()
   }
 
-  const detail = pane === 'connectors' && head !== null
+  const opened = pane === 'connectors' ? head : pane === 'plugins' ? pluginHead : null
   return (
     <dialog ref={ref} className="settings" aria-labelledby="settings-title" tabIndex={-1} onClose={onClose}>
       <nav className="settings-nav" aria-label="设置分类">
@@ -56,12 +59,12 @@ export function Settings({ open, binding, onClose, onSignOut }: { open: boolean;
       <div className="settings-main">
         <header className="pane-head">
           <div className="pane-title">
-            {detail && (
-              <button type="button" className="icon back" aria-label="返回连接器列表" title="返回" onClick={head.back}>
+            {opened && (
+              <button type="button" className="icon back" aria-label={pane === 'plugins' ? '返回插件列表' : '返回连接器列表'} title="返回" onClick={opened.back}>
                 <BackIcon />
               </button>
             )}
-            <h3>{detail ? head.title : PANES.find(p => p.id === pane)!.title}</h3>
+            <h3>{opened ? opened.title : PANES.find(p => p.id === pane)!.title}</h3>
           </div>
           <button type="button" className="icon close" aria-label="关闭设置" title="关闭" onClick={onClose}>
             <CloseIcon />
@@ -71,6 +74,7 @@ export function Settings({ open, binding, onClose, onSignOut }: { open: boolean;
         {open && pane === 'models' && <Models active />}
         {/* Always mounted, so a pending authorization keeps polling while you look elsewhere. */}
         <Connectors active={open && pane === 'connectors'} onHead={setHead} />
+        <Plugins active={open && pane === 'plugins'} onHead={setPluginHead} />
         {open && pane === 'permissions' && <Permissions />}
         {open && pane === 'devices' && <Devices />}
       </div>
