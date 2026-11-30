@@ -6,6 +6,8 @@
 import { E2EClient, E2EError, type DeviceState, type TunnelSocket, type WebSocketConstructor } from '@circle/e2e'
 
 const CONNECT_TIMEOUT_MS = 10_000
+/** CircleClient closes with these when it hears nothing: no `ready`, or silence after it. */
+const DEAD = new Set([4100, 4101])
 
 export class E2ETransport {
   private client: E2EClient | undefined
@@ -76,6 +78,12 @@ export class E2ETransport {
   /** openSocket() for CircleClient: a browser-WebSocket look-alike over the channel. */
   readonly openSocket = (url: string): WebSocket => new DeferredSocket(this, new URL(url).pathname) as unknown as WebSocket
 
+  /** Gives up a channel that no longer answers; the next ensure() opens a new one. Its sockets close at once. */
+  drop(client: E2EClient): void {
+    if (this.client === client) this.client = undefined
+    client.close()
+  }
+
   private adopt(client: E2EClient): E2EClient {
     this.client = client
     client.onclose = () => {
@@ -93,12 +101,17 @@ class DeferredSocket {
   onclose: ((event: { code: number; reason: string }) => void) | null = null
   onerror: ((event: unknown) => void) | null = null
   private inner: TunnelSocket | undefined
+  private client: E2EClient | undefined
   private abandoned = false
 
-  constructor(transport: E2ETransport, path: string) {
+  constructor(
+    private readonly transport: E2ETransport,
+    path: string,
+  ) {
     transport.ensure().then(
       client => {
         if (this.abandoned) return
+        this.client = client
         const inner = client.socket(path)
         this.inner = inner
         inner.onopen = () => {
@@ -126,6 +139,9 @@ class DeferredSocket {
       this.finish(code, reason)
       return
     }
+    // The other side has gone quiet. Closing the tunnelled socket would send a frame into the dead
+    // channel and wait for an answer that never comes, so the whole channel goes.
+    if (DEAD.has(code) && this.client) return this.transport.drop(this.client)
     this.readyState = 2
     this.inner.close(code, reason)
   }

@@ -26,6 +26,9 @@ const store = (scope: 'kv' | 'cache') => ({
   delete: async (key: string) => void (await invoke('store_delete', { scope, key })),
 })
 
+/** The plugin reports a connection that broke off (no closing handshake) as a bare error string, not as Close. */
+const failed = (message: unknown): boolean => typeof message === 'string'
+
 /**
  * The browser WebSocket shape core expects (readyState, onopen/onmessage/onclose/onerror,
  * send, close), over the native WebSocket plugin.
@@ -46,8 +49,8 @@ class BridgedSocket {
         this.socket = socket
         this.readyState = 1
         socket.addListener((message: Message) => {
-          if (message.type === 'Text') this.onmessage?.({ data: message.data })
-          // A failed stream also arrives as Close.
+          if (failed(message)) this.finish(1006, String(message))
+          else if (message.type === 'Text') this.onmessage?.({ data: message.data })
           else if (message.type === 'Close') this.finish(message.data?.code ?? 1006, message.data?.reason ?? '')
         })
         this.onopen?.({})
@@ -101,7 +104,8 @@ class NativeRelaySocket {
     this.chain = new Promise<void>(resolve => (this.connected = resolve))
     const listeners = new Set<(message: Message) => void>()
     listeners.add(message => {
-      if (message.type === 'Text') this.onmessage?.({ data: message.data })
+      if (failed(message)) this.finish(1006, String(message))
+      else if (message.type === 'Text') this.onmessage?.({ data: message.data })
       else if (message.type === 'Binary') this.onmessage?.({ data: Uint8Array.from(message.data).buffer })
       else if (message.type === 'Close') this.finish(message.data?.code ?? 1006, message.data?.reason ?? '')
     })

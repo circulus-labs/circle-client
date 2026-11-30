@@ -85,6 +85,7 @@ interface OutboxEntry {
 
 const PING_EVERY_MS = 25_000
 const SILENCE_LIMIT_MS = 60_000
+const STALE_AFTER_MS = PING_EVERY_MS + 10_000
 const READY_TIMEOUT_MS = 15_000
 
 export class CircleClient extends Emitter<ClientEvents> {
@@ -215,7 +216,13 @@ export class CircleClient extends Emitter<ClientEvents> {
 
   /** Try again now (after waking from sleep, network change, or a click on "reconnect"). */
   reconnectNow(): void {
-    if (!this.config.binding || this.current.phase === 'needs-attention' || this.current.phase === 'connected') return
+    if (!this.config.binding || this.current.phase === 'needs-attention') return
+    if (this.current.phase === 'connected') {
+      // Timers stop while the app sleeps or sits in the background, so "connected" may be out of date:
+      // a live connection answered a ping within the last interval.
+      if (Date.now() - this.lastHeard > STALE_AFTER_MS) this.socket?.close(4101, 'silent')
+      return
+    }
     if (this.retryTimer) clearTimeout(this.retryTimer)
     this.attempt = 0
     this.connect()
