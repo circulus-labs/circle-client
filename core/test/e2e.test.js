@@ -145,3 +145,90 @@ test('a wrong pairing code fails with a readable message', async () => {
     await s.stop()
   }
 })
+
+/** Like until(), by a clock the mocked Date does not stop. */
+async function eventually(check, what, timeoutMs = 8000) {
+  const start = performance.now()
+  while (!check()) {
+    if (performance.now() - start > timeoutMs) assert.fail(`never: ${what}`)
+    await new Promise(r => setTimeout(r, 10))
+  }
+}
+
+/** A relay socket that can be cut off the way a dead network or a killed relay does: nothing arrives, nothing fails. */
+function cuttableSocket() {
+  const live = new Set()
+  class Socket {
+    binaryType = 'arraybuffer'
+    onopen = null
+    onmessage = null
+    onclose = null
+    onerror = null
+    cut = false
+    constructor(url, protocols) {
+      this.ws = new WebSocket(url, protocols)
+      this.ws.binaryType = 'arraybuffer'
+      this.ws.onopen = e => this.onopen?.(e)
+      this.ws.onmessage = e => this.cut || this.onmessage?.(e)
+      this.ws.onclose = e => this.cut || this.onclose?.(e)
+      this.ws.onerror = e => this.cut || this.onerror?.(e)
+      live.add(this)
+    }
+    get readyState() {
+      return this.ws.readyState
+    }
+    send(data) {
+      if (!this.cut) this.ws.send(data)
+    }
+    close(code, reason) {
+      live.delete(this)
+      this.ws.close(code, reason)
+    }
+  }
+  return {
+    Socket,
+    opened: () => live.size,
+    cut: () => {
+      for (const socket of live) socket.cut = true
+    },
+  }
+}
+
+async function pairedOverCuttable(t) {
+  const s = await stack()
+  const relay = cuttableSocket()
+  const client = new CircleClient({ ...memoryPlatform(), relaySocket: relay.Socket })
+  t.after(async () => {
+    t.mock.timers.reset()
+    client.stop()
+    await s.stop()
+  })
+  await client.start()
+  t.mock.timers.enable({ apis: ['setInterval', 'Date'], now: Date.now() })
+  await client.pairE2E(s.endpoint.createPairing().code, 'Test Mac')
+  await eventually(() => idle(client.status), 'paired and connected')
+  const phases = []
+  client.on('status', status => phases.push(status.phase))
+  return { s, relay, client, phases }
+}
+
+test('a connection that goes silent without closing is dropped and replaced', async t => {
+  const { relay, client, phases } = await pairedOverCuttable(t)
+  relay.cut()
+  // Pings every 25 s go unanswered; after 60 s of silence the connection counts as dead.
+  for (let i = 0; i < 4; i++) t.mock.timers.tick(25_000)
+  await eventually(() => phases.includes('reconnecting'), 'noticed the dead connection')
+  await eventually(() => idle(client.status), 'connected again')
+})
+
+test('coming back to the app replaces a connection that died while it was away', async t => {
+  const { relay, client, phases } = await pairedOverCuttable(t)
+  client.reconnectNow()
+  assert.deepEqual(phases, [], 'a live connection is left alone')
+  relay.cut()
+  // Asleep or in the background: time passes, timers do not run.
+  t.mock.timers.setTime(Date.now() + 10 * 60_000)
+  client.reconnectNow()
+  await eventually(() => phases.includes('reconnecting'), 'noticed the dead connection')
+  await eventually(() => idle(client.status), 'connected again')
+})
