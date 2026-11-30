@@ -1,4 +1,7 @@
-// First-time setup: server address (checked as you go), setup code, device name.
+// First-time setup. Two ways in:
+// - end-to-end encrypted (plan B): a circle://pair code from the agent; the relay in between
+//   cannot read anything. The code's agent fingerprint is shown before connecting.
+// - a self-hosted gateway: server address (checked as you go), setup code, device name.
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { api, cleanError, type AppState, type ConnectionStatus } from '../bridge'
 import { Logo } from '../icons'
@@ -10,6 +13,22 @@ export function Welcome({ status, defaults, onPaired }: { status: ConnectionStat
   const [probe, setProbe] = useState<{ cls: string; text: string }>({ cls: '', text: '' })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [mode, setMode] = useState<'e2e' | 'gateway'>('e2e')
+  const [pairing, setPairing] = useState('')
+  const [inspected, setInspected] = useState<{ cls: string; text: string }>({ cls: '', text: '' })
+
+  useEffect(() => {
+    const value = pairing.trim()
+    if (!value) return setInspected({ cls: '', text: '' })
+    let live = true
+    api.inspectPairingCode(value).then(
+      ({ gateway, fingerprint }) => live && setInspected({ cls: 'ok', text: `✓ 中继 ${gateway} · agent 指纹 ${fingerprint}（和 agent 日志里的对一下）` }),
+      () => live && setInspected({ cls: 'bad', text: '这不是 Circle 的配对码：应该以 circle://pair? 开头' }),
+    )
+    return () => {
+      live = false
+    }
+  }, [pairing])
 
   const check = useCallback(
     async (quiet: boolean) => {
@@ -39,8 +58,9 @@ export function Welcome({ status, defaults, onPaired }: { status: ConnectionStat
     setError('')
     setBusy(true)
     try {
-      const next = await api.pair(address, code, name)
+      const next = mode === 'e2e' ? await api.pairE2E(pairing, name) : await api.pair(address, code, name)
       setCode('')
+      setPairing('')
       onPaired(next)
     } catch (e) {
       setError(cleanError(e))
@@ -58,16 +78,39 @@ export function Welcome({ status, defaults, onPaired }: { status: ConnectionStat
         {status.phase === 'needs-attention' && <div className="attention">{status.detail ?? '需要重新配对。'}</div>}
 
         <div className="choice-row">
-          <button className="choice" type="button" disabled title="即将推出">
-            <span className="choice-title">登录 Circle</span>
-            <span className="choice-sub">即将推出</span>
+          <button className={`choice${mode === 'e2e' ? ' selected' : ''}`} type="button" onClick={() => setMode('e2e')}>
+            <span className="choice-title">端到端加密</span>
+            <span className="choice-sub">用 agent 给的配对码，中继看不到内容</span>
           </button>
-          <button className="choice selected" type="button">
+          <button className={`choice${mode === 'gateway' ? ' selected' : ''}`} type="button" onClick={() => setMode('gateway')}>
             <span className="choice-title">连接自己部署的 Circle</span>
-            <span className="choice-sub">docker compose 起的服务器</span>
+            <span className="choice-sub">docker compose 起的服务器，用设置码</span>
           </button>
         </div>
 
+        {mode === 'e2e' ? (
+          <form className="setup" autoComplete="off" onSubmit={submit}>
+            <label>
+              配对码
+              <input name="pairing" required spellCheck={false} placeholder="circle://pair?v=1&g=…" value={pairing} onChange={e => setPairing(e.target.value)} />
+              <span className={`field-hint ${inspected.cls}`}>
+                {inspected.text || (
+                  <>
+                    在 agent 所在的机器上运行 <code>docker compose -f compose.e2e.yaml logs agent</code>，复制 <code>circle://pair?…</code> 那一行；已经配对的设备可以在 设置 → 通用 → 添加设备 生成新的。配对码只能用一次。
+                  </>
+                )}
+              </span>
+            </label>
+            <label>
+              这台设备的名字
+              <input name="name" required spellCheck={false} value={name} onChange={e => setName(e.target.value)} />
+            </label>
+            {error && <div className="setup-error">{error}</div>}
+            <button type="submit" className="primary wide" disabled={busy || inspected.cls === 'bad'}>
+              {busy ? '配对中…' : '配对并连接'}
+            </button>
+          </form>
+        ) : (
         <form className="setup" autoComplete="off" onSubmit={submit}>
           <label>
             服务器地址
@@ -96,6 +139,7 @@ export function Welcome({ status, defaults, onPaired }: { status: ConnectionStat
             {busy ? '连接中…' : '连接'}
           </button>
         </form>
+        )}
       </div>
     </section>
   )

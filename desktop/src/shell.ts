@@ -6,7 +6,7 @@
 //
 // Another shell (a browser build, mobile) implements the same CircleBridge.
 import { CircleClient, type Platform, type TimelineItem } from '@circle/client-core'
-import { addPluginListener, invoke } from '@tauri-apps/api/core'
+import { addPluginListener, Channel, invoke } from '@tauri-apps/api/core'
 import { fetch as nativeFetch } from '@tauri-apps/plugin-http'
 import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification'
 import { openUrl } from '@tauri-apps/plugin-opener'
@@ -77,6 +77,73 @@ class BridgedSocket {
   }
 }
 
+/**
+ * A browser-style WebSocket for the end-to-end connection through a relay: binary frames and
+ * subprotocols over the native WebSocket plugin. Two differences from BridgedSocket:
+ * - The listener is attached before connecting. WebSocket.connect() only lets you add one after
+ *   the connection is up, and the relay speaks first ("agent online"), so that message could be lost.
+ * - Sends are chained: Noise frames must arrive in order, and separate plugin calls might not.
+ */
+class NativeRelaySocket {
+  binaryType = 'arraybuffer'
+  readyState = 0
+  onopen: ((event: unknown) => void) | null = null
+  onmessage: ((event: { data: unknown }) => void) | null = null
+  onclose: ((event: { code: number; reason: string }) => void) | null = null
+  onerror: ((event: unknown) => void) | null = null
+  private socket: NativeSocket | undefined
+  private abandoned = false
+  /** Sends wait for the connection: the relay's first message can arrive (and be answered) before connect() resolves. */
+  private chain: Promise<void>
+  private connected!: () => void
+
+  constructor(url: string, protocols: string[] = []) {
+    this.chain = new Promise<void>(resolve => (this.connected = resolve))
+    const listeners = new Set<(message: Message) => void>()
+    listeners.add(message => {
+      if (message.type === 'Text') this.onmessage?.({ data: message.data })
+      else if (message.type === 'Binary') this.onmessage?.({ data: Uint8Array.from(message.data).buffer })
+      else if (message.type === 'Close') this.finish(message.data?.code ?? 1006, message.data?.reason ?? '')
+    })
+    const onMessage = new Channel<Message>()
+    onMessage.onmessage = message => listeners.forEach(listener => listener(message))
+    const headers: [string, string][] = protocols.length > 0 ? [['Sec-WebSocket-Protocol', protocols.join(', ')]] : []
+    invoke<number>('plugin:websocket|connect', { url, onMessage, config: { headers } }).then(
+      id => {
+        const socket = new NativeSocket(id, listeners)
+        if (this.abandoned) return void socket.disconnect().catch(() => {})
+        this.socket = socket
+        this.readyState = 1
+        this.connected()
+        this.onopen?.({})
+      },
+      error => {
+        this.onerror?.(error)
+        this.finish(1006, String(error))
+      },
+    )
+  }
+
+  send(data: Uint8Array | string): void {
+    if (this.readyState > 1) return
+    const message: Message | string = typeof data === 'string' ? data : { type: 'Binary', data: Array.from(data) }
+    this.chain = this.chain.then(() => this.socket!.send(message)).catch(() => this.finish(1006, 'send failed'))
+  }
+
+  close(code = 1000, reason = ''): void {
+    const socket = this.socket
+    if (!socket) this.abandoned = true
+    else this.chain = this.chain.then(() => socket.send({ type: 'Close', data: { code, reason } })).catch(() => {}).finally(() => void socket.disconnect().catch(() => {}))
+    this.finish(code, reason)
+  }
+
+  private finish(code: number, reason: string): void {
+    if (this.readyState === 3) return
+    this.readyState = 3
+    this.onclose?.({ code, reason })
+  }
+}
+
 export async function createShell(): Promise<CircleBridge> {
   const info = await invoke<AppInfo>('app_info')
   const platform: Platform = {
@@ -89,6 +156,7 @@ export async function createShell(): Promise<CircleBridge> {
     },
     openSocket: (url, token) => new BridgedSocket(url, token) as unknown as WebSocket,
     fetch: nativeFetch as typeof fetch,
+    relaySocket: NativeRelaySocket,
     client: { name: 'circle-desktop', version: info.version, platform: info.platform === 'macos' ? 'macos' : info.platform },
   }
   const client = new CircleClient(platform)
@@ -117,7 +185,12 @@ export async function createShell(): Promise<CircleBridge> {
     for (const item of items) {
       let body: string | undefined
       if (item.kind === 'card' && item.status === 'open') {
-        body = item.card.kind === 'approval' ? `需要你批准：${approvalSubject(item.card.toolName, item.card.args)}` : (item.card.questions[0]?.question ?? '需要你选择')
+        body =
+          item.card.kind === 'approval'
+            ? `需要你批准：${approvalSubject(item.card.toolName, item.card.args)}`
+            : item.card.kind === 'credential'
+              ? `需要登录信息：${item.card.name ?? new URL(item.card.origin).host}`
+              : (item.card.questions[0]?.question ?? '需要你选择')
       } else if (item.kind === 'assistant' && Date.now() - item.time < 10_000) {
         body = item.text.slice(0, 140)
       } else if (item.kind === 'reminder' && Date.now() - item.time < 60_000 && !agentAnswers()) {
@@ -155,6 +228,38 @@ export async function createShell(): Promise<CircleBridge> {
     nativeTabs: info.platform === 'ios' ? glassTabs() : undefined,
     state: async () => state(),
     probe: address => client.probe(address),
+    inspectPairingCode: async code => client.inspectPairingCode(code),
+    pairE2E: async (code, name) => {
+      await client.pairE2E(code, name)
+      return state()
+    },
+    pairingCode: () => client.createPairingCode(),
+    secrets: () => client.secrets(),
+    createSecret: input => client.createSecret(input),
+    setSecret: (id, input) => client.setSecret(id, input),
+    answerCredential: (cardId, answer) => client.answerCredential(cardId, answer),
+    deleteSecret: id => client.deleteSecret(id),
+    watchBrowser: (onMessage, onClose) => {
+      let socket: WebSocket
+      try {
+        socket = client.openBrowserView()
+      } catch {
+        queueMicrotask(onClose)
+        return () => {}
+      }
+      socket.onmessage = event => {
+        try {
+          onMessage(JSON.parse(String(event.data)))
+        } catch {
+          // a broken frame: skip it
+        }
+      }
+      socket.onclose = () => onClose()
+      return () => {
+        socket.onclose = null
+        socket.close()
+      }
+    },
     pair: async (address, code, name) => {
       await client.pair(address, code, name)
       return state()

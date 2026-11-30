@@ -15,6 +15,11 @@ export interface Binding {
   device: { id: string; name: string }
   /** Cloud only. */
   account?: { id: string; displayName: string }
+  /**
+   * Paired end-to-end through a relay (plan B): `baseUrl` is the relay, and everything goes
+   * through an encrypted channel to the agent's home server. The secret half is in the credential.
+   */
+  e2e?: { agentId: string; agentKey: string; fingerprint: string }
   /** ISO time. */
   boundAt: string
 }
@@ -26,7 +31,10 @@ export interface ClientConfig {
 }
 
 export interface DeviceCredential {
+  /** The gateway's device credential. For an end-to-end binding a placeholder: the agent's endpoint authenticates the device by its key. */
   accessToken: string
+  /** End-to-end bindings: this device's static secret key and its relay credential. */
+  e2e?: { deviceSecret: string; relayToken: string }
 }
 
 export const emptyConfig = (): ClientConfig => ({ schemaVersion: CONFIG_SCHEMA_VERSION, binding: null })

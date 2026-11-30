@@ -6,6 +6,7 @@ import { ImageViewer } from './attachments'
 import { Composer } from './components/Composer'
 import { Conversation } from './components/Conversation'
 import { Papers } from './components/Papers'
+import { BrowserView } from './components/BrowserView'
 import { Reminders } from './components/Reminders'
 import { Sidebar } from './components/Sidebar'
 import { Banner, TopBar } from './components/TopBar'
@@ -135,11 +136,13 @@ export function App() {
           )}
           {shown === 'reminders' && <Reminders reminders={state.reminders} connected={connected} />}
           {shown === 'papers' && <Papers library={state.papers} connected={connected} onAsk={askAgent} />}
+          {shown === 'browser' && <BrowserView connected={connected} />}
         </div>
       </div>
       <Settings
         open={settingsOpen}
         binding={binding}
+        features={state.features}
         onClose={() => setSettingsOpen(false)}
         onSignOut={async () => {
           const next = await api.signOut()

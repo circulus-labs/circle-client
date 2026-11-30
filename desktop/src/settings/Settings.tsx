@@ -1,25 +1,29 @@
 // Settings dialog: a left nav and one pane at a time.
 import { useEffect, useRef, useState } from 'react'
-import type { Binding } from '../bridge'
+import type { Binding, Feature } from '../bridge'
 import { CloseIcon, BackIcon, NavIcons } from '../icons'
 import { Connectors, type ConnectorsHead } from './Connectors'
 import { Models } from './Models'
 import { Devices, General, Permissions } from './panes'
+import { Secrets, type PaneHead } from './Secrets'
 
-type Pane = 'general' | 'models' | 'connectors' | 'permissions' | 'devices'
-const PANES: Array<{ id: Pane; title: string }> = [
+type Pane = 'general' | 'models' | 'connectors' | 'secrets' | 'permissions' | 'devices'
+const PANES: Array<{ id: Pane; title: string; feature?: Feature }> = [
   { id: 'general', title: '通用' },
   { id: 'models', title: '模型' },
   { id: 'connectors', title: '连接器' },
+  { id: 'secrets', title: '密钥', feature: 'secrets' },
   { id: 'permissions', title: '权限' },
   { id: 'devices', title: '设备' },
 ]
 
-export function Settings({ open, binding, onClose, onSignOut }: { open: boolean; binding: Binding; onClose: () => void; onSignOut: () => void }) {
+export function Settings({ open, binding, features, onClose, onSignOut }: { open: boolean; binding: Binding; features: readonly Feature[]; onClose: () => void; onSignOut: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
   const [pane, setPane] = useState<Pane>('general')
   // The connectors pane can open one connector's page; it reports its title and a way back.
   const [head, setHead] = useState<ConnectorsHead | null>(null)
+  // So can the 密钥 pane, for one login's page and the add / edit form.
+  const [secretsHead, setSecretsHead] = useState<PaneHead | null>(null)
 
   useEffect(() => {
     const dialog = ref.current!
@@ -35,12 +39,12 @@ export function Settings({ open, binding, onClose, onSignOut }: { open: boolean;
     onSignOut()
   }
 
-  const detail = pane === 'connectors' && head !== null
+  const sub = pane === 'connectors' ? head : pane === 'secrets' ? secretsHead : null
   return (
     <dialog ref={ref} className="settings" aria-labelledby="settings-title" tabIndex={-1} onClose={onClose}>
       <nav className="settings-nav" aria-label="设置分类">
         <h2 id="settings-title">设置</h2>
-        {PANES.map(p => (
+        {PANES.filter(p => !p.feature || features.includes(p.feature)).map(p => (
           <button key={p.id} type="button" className="nav-item" aria-current={pane === p.id ? 'page' : undefined} onClick={() => setPane(p.id)}>
             {NavIcons[p.id]}
             <span>{p.title}</span>
@@ -56,12 +60,12 @@ export function Settings({ open, binding, onClose, onSignOut }: { open: boolean;
       <div className="settings-main">
         <header className="pane-head">
           <div className="pane-title">
-            {detail && (
-              <button type="button" className="icon back" aria-label="返回连接器列表" title="返回" onClick={head.back}>
+            {sub && (
+              <button type="button" className="icon back" aria-label="返回" title="返回" onClick={sub.back}>
                 <BackIcon />
               </button>
             )}
-            <h3>{detail ? head.title : PANES.find(p => p.id === pane)!.title}</h3>
+            <h3>{sub ? sub.title : PANES.find(p => p.id === pane)!.title}</h3>
           </div>
           <button type="button" className="icon close" aria-label="关闭设置" title="关闭" onClick={onClose}>
             <CloseIcon />
@@ -71,6 +75,7 @@ export function Settings({ open, binding, onClose, onSignOut }: { open: boolean;
         {open && pane === 'models' && <Models active />}
         {/* Always mounted, so a pending authorization keeps polling while you look elsewhere. */}
         <Connectors active={open && pane === 'connectors'} onHead={setHead} />
+        {open && pane === 'secrets' && <Secrets onHead={setSecretsHead} />}
         {open && pane === 'permissions' && <Permissions />}
         {open && pane === 'devices' && <Devices />}
       </div>

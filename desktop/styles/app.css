@@ -2306,3 +2306,399 @@ button.link.show-all {
     min-height: 70vh;
   }
 }
+
+/* ---- 浏览器 panel: the agent's browser, live and watch-only ---- */
+.browser-view {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 24px 24px;
+}
+.browser-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 13px;
+}
+.browser-url {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.browser-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--border);
+  flex: none;
+}
+.browser-dot.live {
+  background: var(--accent);
+}
+.browser-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.browser-stage img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  user-select: none;
+}
+.browser-stage p {
+  max-width: 360px;
+  text-align: center;
+  padding: 0 16px;
+}
+
+/* ---- 设置 → 密钥 and the credential card: grouped rows on a raised surface ---- */
+.secrets-intro {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+.secrets-intro p {
+  flex: 1;
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.secrets-intro button {
+  flex: none;
+  padding: 6px 18px;
+}
+.secrets-empty {
+  margin: 6px 2px 0;
+  font-size: 13px;
+}
+.vault-list,
+.vault-group {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-radius: 20px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.vault-sites {
+  margin-top: 4px;
+}
+.vault-row,
+.vault-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 50px;
+  padding: 11px 18px;
+  font-size: 14px;
+  text-align: left;
+  color: var(--text);
+}
+button.vault-row,
+button.vault-line {
+  border: 0;
+  border-radius: 0;
+}
+.vault-list > li + li,
+.vault-group > .vault-line + .vault-line {
+  border-top: 1px solid var(--border);
+}
+button.vault-row:hover,
+button.vault-line:not(:disabled):hover {
+  background: var(--accent-soft);
+}
+button.vault-row:focus-visible,
+button.vault-line:focus-visible {
+  outline-offset: -2px;
+  border-radius: 20px;
+}
+.vault-row > svg,
+.vault-sites svg {
+  flex: none;
+  color: var(--muted);
+}
+.vault-row .chip {
+  flex: none;
+}
+.vault-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.vault-title {
+  font-weight: 500;
+}
+.vault-sub {
+  font-size: 12px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vault-key {
+  flex: none;
+}
+.vault-value {
+  margin-left: auto;
+  min-width: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.vault-value.grow {
+  flex: 1;
+  margin-left: 0;
+  text-align: left;
+}
+.vault-value.dots {
+  color: var(--muted);
+  letter-spacing: 0.08em;
+}
+.choice-line .stroke-icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+.danger-line {
+  color: var(--danger);
+}
+.vault-note {
+  margin: 8px 4px 18px;
+  line-height: 1.5;
+}
+.vault-note code {
+  font-size: 11px;
+  background: var(--code-bg);
+  padding: 1px 5px;
+  border-radius: 6px;
+}
+
+/* the login fields: one raised block, a small label over each value */
+.login-fields {
+  border-radius: 20px;
+  background: var(--surface-2);
+  overflow: hidden;
+  text-align: left;
+}
+.login-fields .login-field {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 9px 18px 8px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+  cursor: text;
+}
+.login-fields .login-field + .login-field {
+  border-top: 1px solid var(--border);
+}
+.login-fields .login-field:focus-within {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+.login-fields .login-field input,
+.login-fields .login-field textarea {
+  width: 100%;
+  margin: 0;
+  padding: 2px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.45;
+  resize: none;
+  outline: none;
+}
+.login-fields .login-field ::placeholder {
+  color: var(--muted);
+  opacity: 0.7;
+}
+.with-action {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.with-action input {
+  flex: 1;
+  min-width: 0;
+}
+button.icon.reveal {
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 4px;
+}
+button.link.add-totp {
+  align-self: flex-start;
+  margin: -2px 0 0 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.vault-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 540px;
+}
+.vault-form .vault-note {
+  margin: 0 4px;
+}
+.vault-form .vault-name {
+  margin: 4px 0 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.vault-form .vault-name input {
+  margin-top: 6px;
+  color: var(--text);
+}
+.vault-form .inline-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 4px;
+  font-size: 14px;
+  font-weight: 400;
+}
+
+/* a raised tile around the vault icon (light from above, shadow below) */
+.vault-tile {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
+  background: var(--surface-2);
+  color: var(--text);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.35),
+    0 1px 2px rgb(0 0 0 / 0.12);
+}
+.vault-tile.large {
+  width: 58px;
+  height: 58px;
+  border-radius: 18px;
+  margin: 0 auto 2px;
+}
+
+/* the chat card */
+.credential-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 2px;
+}
+.credential-text {
+  min-width: 0;
+}
+.credential-name {
+  font-weight: 600;
+}
+.credential-site {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* the dialog it opens */
+dialog.credential-dialog {
+  width: min(420px, calc(100vw - 32px));
+  padding: 26px 24px 22px;
+  border-radius: 28px;
+  text-align: center;
+}
+.credential-dialog form {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.credential-dialog .close {
+  position: absolute;
+  top: -12px;
+  right: -8px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--border);
+}
+.credential-dialog .close svg,
+.credential-dialog .stroke-icon {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.credential-dialog h3 {
+  margin: 4px 0 0;
+  font-size: 18px;
+}
+.credential-lead {
+  margin: -4px 0 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+.credential-reason {
+  margin: 0 0 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.credential-dialog .login-fields {
+  margin-top: 6px;
+}
+.credential-dialog .save-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 4px 0;
+  font-size: 14px;
+  font-weight: 400;
+  text-align: left;
+}
+.credential-note {
+  margin: 0 4px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+  text-align: left;
+}
+.dialog-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 6px;
+}
+.dialog-actions button {
+  padding: 9px 16px;
+}
+.form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

@@ -8,7 +8,7 @@ import type { ReactNode } from 'react'
 import type { Feature } from './bridge'
 import { PanelIcons } from './icons'
 
-export type PanelId = 'chat' | 'reminders' | 'papers'
+export type PanelId = 'chat' | 'reminders' | 'papers' | 'browser'
 
 export interface Panel {
   id: PanelId
@@ -26,6 +26,7 @@ export const PANELS: Panel[] = [
   { id: 'chat', label: '对话', order: 0, icon: PanelIcons.chat, symbol: 'bubble.left' },
   { id: 'reminders', label: '日程', order: 10, icon: PanelIcons.reminders, symbol: 'checkmark.square', feature: 'reminders' },
   { id: 'papers', label: '文献', order: 20, icon: PanelIcons.papers, symbol: 'books.vertical', feature: 'papers' },
+  { id: 'browser', label: '浏览器', order: 30, icon: PanelIcons.browser, symbol: 'globe', feature: 'browser' },
 ]
 
 /** The settings button that ends the switcher (a dialog, not a panel). */

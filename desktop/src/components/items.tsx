@@ -1,10 +1,11 @@
 // One component per timeline item kind. They only draw; answers go out through `onAnswer`.
 import { useState } from 'react'
-import type { QuestionCard as QuestionCardData } from '@circle/client-core'
+import type { CredentialCard as CredentialCardData, QuestionCard as QuestionCardData } from '@circle/client-core'
 import type { Attachment, Binding, CardResponse, TimelineItem } from '../bridge'
 import { SentAttachments } from '../attachments'
 import { argsText, dueLabel, EMAIL_TOOLS, emailFields, markdown, noticeText, parseArgs, timeOf, toolLabel, toolSummary, type Args } from '../format'
-import { ClockIcon } from '../icons'
+import { CredentialDialog } from '../credentials'
+import { ClockIcon, VaultIcon } from '../icons'
 import type { PanelId } from '../panels'
 
 type Item<K extends TimelineItem['kind']> = Extract<TimelineItem, { kind: K }>
@@ -28,10 +29,12 @@ export function TimelineRow({ item, ctx }: { item: TimelineItem; ctx: ItemContex
     case 'assistant':
       return <AssistantMessage item={item} title={title} />
     case 'tool':
-      // The question card right after it is the visible form of this call.
-      return item.name === 'ask_user_question' ? null : <ToolCall item={item} title={title} />
+      // The card right after it is the visible form of these calls.
+      return item.name === 'ask_user_question' || item.name === 'secrets_request' ? null : <ToolCall item={item} title={title} />
     case 'card':
-      return item.card.kind === 'approval' ? <ApprovalCard item={item} ctx={ctx} title={title} /> : <QuestionCard item={item} ctx={ctx} title={title} />
+      if (item.card.kind === 'approval') return <ApprovalCard item={item} ctx={ctx} title={title} />
+      if (item.card.kind === 'credential') return <CredentialCard item={item} ctx={ctx} title={title} />
+      return <QuestionCard item={item} ctx={ctx} title={title} />
     case 'reminder':
       return (
         <button type="button" className="row reminder-due" title={`${title} · 在日程里查看`} onClick={() => ctx.onOpenPanel('reminders')}>
@@ -102,7 +105,18 @@ function CardShell({ item, title, extraClass, binding, children }: { item: CardI
   let badge: string | undefined
   if (item.status === 'answered') {
     const r = item.response?.action
-    badge = r === 'cancel' ? '已跳过' : r === 'reject' ? '已拒绝' : r === 'allow' ? '已允许' : '已回答'
+    badge =
+      r === 'cancel'
+        ? '已跳过'
+        : r === 'reject'
+          ? '已拒绝'
+          : r === 'allow'
+            ? '已允许'
+            : item.response?.action === 'provided'
+              ? item.response.saved
+                ? '已填写并保存'
+                : '已填写（仅这次）'
+              : '已回答'
     if (item.answeredBy && binding && item.answeredBy !== binding.device.id) badge += '（另一台设备）'
   } else if (item.status === 'canceled') badge = 'agent 不再等待'
   else if (item.status === 'aborted') badge = '已失效'
@@ -238,6 +252,40 @@ function ApprovalCard({ item, ctx, title }: { item: CardItem; ctx: ItemContext; 
           </div>
         )}
       </CardShell>
+    </div>
+  )
+}
+
+/** The agent needs a login the user has not saved: 填写 opens a dialog; the login never enters the conversation. */
+function CredentialCard({ item, ctx, title }: { item: CardItem; ctx: ItemContext; title: string }) {
+  const card = item.card as CredentialCardData
+  const [filling, setFilling] = useState(false)
+  const host = new URL(card.origin).host
+  return (
+    <div className="row" title={title}>
+      <CardShell item={item} title="需要登录信息" extraClass="credential" binding={ctx.binding}>
+        <div className="credential-summary">
+          <span className="vault-tile">
+            <VaultIcon />
+          </span>
+          <div className="credential-text">
+            <div className="credential-name">{card.name ?? host}</div>
+            <div className="credential-site">登录 {host}</div>
+          </div>
+        </div>
+        {card.reason && <div className="approval-reason">{card.reason}</div>}
+        {item.status === 'open' && (
+          <div className="card-actions">
+            <button type="button" className="ghost" onClick={() => ctx.onAnswer(card.id, { action: 'cancel' })}>
+              跳过
+            </button>
+            <button type="button" className="primary" disabled={!ctx.connected} onClick={() => setFilling(true)}>
+              填写
+            </button>
+          </div>
+        )}
+      </CardShell>
+      {filling && item.status === 'open' && <CredentialDialog card={card} onClose={() => setFilling(false)} />}
     </div>
   )
 }

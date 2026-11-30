@@ -45,6 +45,20 @@ const TOOL_LABELS: Record<string, string> = {
   reminders_add: '添加提醒',
   reminders_update: '修改提醒',
   reminders_delete: '删除提醒',
+  browser_open: '打开网页',
+  browser_snapshot: '查看页面',
+  browser_click: '点击',
+  browser_type: '输入',
+  browser_select: '选择',
+  browser_press: '按键',
+  browser_tabs: '切换标签页',
+  browser_back: '后退',
+  browser_scroll: '滚动页面',
+  browser_screenshot: '截图',
+  browser_upload: '上传文件',
+  secrets_list: '查找已保存的登录',
+  secrets_request: '请求登录信息',
+  browser_fill_secret: '填入登录信息',
 }
 export const toolLabel = (name: string): string => TOOL_LABELS[name] ?? name
 
@@ -60,6 +74,9 @@ export const toolSummary = (name: string, args: Args): string => {
   if (name === 'reminders_add' && Array.isArray(args.items)) return args.items.map((i: Args) => i?.title).filter(Boolean).join('、')
   if (name === 'reminders_update') return [args.title, args.completed === true ? '标为完成' : args.completed === false ? '标为未完成' : '', args.due !== undefined ? '改时间' : ''].filter(Boolean).join('，')
   if (name === 'reminders_delete') return Array.isArray(args.ids) ? `${args.ids.length} 条` : ''
+  if (name === 'browser_fill_secret') return [args.secret, { username: '账号', password: '密码', totp: '验证码' }[args.field as string] ?? ''].filter(Boolean).join(' · ')
+  if (name === 'secrets_request') return args.name ?? args.site ?? ''
+  if (name === 'secrets_list') return typeof args.site === 'string' ? args.site.replace(/^https:\/\//, '').replace(/\/.*$/, '') : '当前网页'
   return args.description ?? args.path ?? args.file_path ?? args.query ?? args.url ?? ''
 }
 

@@ -8,6 +8,9 @@ importers:
 
   .:
     dependencies:
+      '@circle/e2e':
+        specifier: link:../../circle-gateway/e2e
+        version: link:../../circle-gateway/e2e
       '@circle/protocol':
         specifier: link:../../circle-gateway/protocol
         version: link:../../circle-gateway/protocol
