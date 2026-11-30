@@ -987,6 +987,85 @@ dialog select.policy:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
+dialog select.policy:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* plugins pane (Plugins.tsx): the rows and page reuse the connectors' styles */
+.perm-desc a {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.plugin-icon {
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--text);
+}
+.conn-head .plugin-icon {
+  background: var(--surface);
+}
+.plugin-icon svg.stroke-icon {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+}
+.switch {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  cursor: pointer;
+}
+.switch input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+.switch-track {
+  width: 42px;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--border);
+  transition: background-color 0.18s ease;
+}
+.switch-track::after {
+  content: '';
+  display: block;
+  width: 22px;
+  height: 22px;
+  margin: 2px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
+  transition: transform 0.18s ease;
+}
+.switch input:checked + .switch-track {
+  background: var(--accent);
+}
+.switch input:checked + .switch-track::after {
+  transform: translateX(16px);
+}
+.switch input:focus-visible + .switch-track {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.switch input:disabled + .switch-track {
+  opacity: 0.6;
+}
+@media (prefers-color-scheme: dark) {
+  .switch input:checked + .switch-track {
+    background: #f4f4f2;
+  }
+  .switch input:checked + .switch-track::after {
+    background: #1c1c1e;
+  }
+}
 .approval-summary {
   margin: 8px 0 4px;
   font-size: 15px;
@@ -1739,12 +1818,15 @@ body[data-platform='macos'] .app .topbar {
   .dock {
     background: none;
   }
-  /* iOS zooms the page into any field under 16px when it gets focus. */
+  /* iOS zooms the page into any field under 16px when it gets focus, and stays zoomed after the
+     keyboard closes. Important, because component styles size their fields for desktop (the
+     settings search, connector policy selects, model key fields and the 文献 inputs are 14px)
+     with selectors more specific than these. */
   input,
   textarea,
   select,
   .composer textarea {
-    font-size: 16px;
+    font-size: 16px !important;
   }
 }
 
@@ -1843,6 +1925,18 @@ body[data-platform='ios'] .app main {
 body[data-platform='ios'] .app .panel-scroll {
   padding-top: calc(var(--top-space) + 12px);
 }
+/* The 文献 panel scrolls in its own columns, not .panel-scroll; their tops need the same room.
+   Side by side (iPad), both the list and an open paper's header start at the top; stacked
+   (phones), the paper sits below the list and is already clear. */
+body[data-platform='ios'] .app .papers-list,
+body[data-platform='ios'] .app .paper-head {
+  padding-top: calc(var(--top-space) + 12px);
+}
+@media (max-width: 720px) {
+  body[data-platform='ios'] .app .paper-head {
+    padding-top: 24px;
+  }
+}
 
 /* The composer and the jump button: glass over the conversation. */
 body[data-platform='ios'] .composer {
@@ -1895,6 +1989,19 @@ body[data-native-tabs] .app {
   --tabbar-space: calc(env(safe-area-inset-bottom, 0px) + 62px);
 }
 body[data-native-tabs] .dock {
+  bottom: var(--tabbar-space);
+}
+
+/* The on-screen keyboard is up (src/keyboard.ts): the page fits the visible area above it instead
+   of WebKit scrolling the whole page up, and the composer sits just above the keyboard, since the
+   tab bar and the home indicator it normally clears are under the keyboard now. */
+body[data-platform='ios'][data-keyboard] {
+  height: var(--keyboard-viewport);
+}
+body[data-platform='ios'][data-keyboard] .app {
+  --tabbar-space: 8px;
+}
+body[data-platform='ios'][data-keyboard] .dock {
   bottom: var(--tabbar-space);
 }
 

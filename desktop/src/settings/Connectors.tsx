@@ -1,7 +1,7 @@
 // Connectors pane: "your connectors" and "can connect" lists, one connector's page with a
 // permission per tool, and the browser authorization (polled until the grant shows up).
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { api, cleanError, type ConnectorInfo, type ToolPolicy } from '../bridge'
+import { api, cleanError, type ConnectorInfo, type ConnectorTool, type ToolPolicy } from '../bridge'
 import { timeOf } from '../format'
 import { ConnectorIcon, MoreIcon, SearchIcon } from '../icons'
 import { useToast } from '../toasts'
@@ -362,31 +362,43 @@ function Detail({
         </div>
       )}
       {pendingHint}
+      <ToolPermissions tools={c.tools ?? []} onPolicy={(tool, policy) => onPolicy(c, tool, policy)} />
+      <p className="muted small conn-note">设为「允许」的写入和删除，仍会先经过自动审查，看起来可疑的操作还是会问你。设为「不允许」的功能，agent 看不到。</p>
+    </>
+  )
+}
+
+/**
+ * Every tool with its permission, reads first, then writes and deletes. Shared with the plugins
+ * pane: connectors and plugins describe their tools the same way.
+ */
+export function ToolPermissions({ tools, disabled = false, onPolicy }: { tools: ConnectorTool[]; disabled?: boolean; onPolicy: (tool: string, policy: ToolPolicy) => Promise<void> }) {
+  return (
+    <>
       {(
         [
           ['读取权限', (access: string) => access === 'read'],
           ['写入和删除权限', (access: string) => access !== 'read'],
         ] as const
       ).map(([title, pick]) => {
-        const tools = (c.tools ?? []).filter(t => pick(t.access))
-        if (!tools.length) return null
+        const picked = tools.filter(t => pick(t.access))
+        if (!picked.length) return null
         return (
           <div key={title}>
             <h4 className="conn-section">{title}</h4>
             <ul className="perm-list">
-              {tools.map(tool => (
-                <PolicyRow key={tool.name} c={c} tool={tool} onPolicy={onPolicy} />
+              {picked.map(tool => (
+                <PolicyRow key={tool.name} tool={tool} disabled={disabled} onPolicy={onPolicy} />
               ))}
             </ul>
           </div>
         )
       })}
-      <p className="muted small conn-note">设为「允许」的写入和删除，仍会先经过自动审查，看起来可疑的操作还是会问你。设为「不允许」的功能，agent 看不到。</p>
     </>
   )
 }
 
-function PolicyRow({ c, tool, onPolicy }: { c: ConnectorInfo; tool: ConnectorInfo['tools'][number]; onPolicy: (c: ConnectorInfo, tool: string, policy: ToolPolicy) => Promise<void> }) {
+function PolicyRow({ tool, disabled, onPolicy }: { tool: ConnectorTool; disabled: boolean; onPolicy: (tool: string, policy: ToolPolicy) => Promise<void> }) {
   const toast = useToast()
   const [saving, setSaving] = useState(false)
   const select = useRef<HTMLSelectElement>(null)
@@ -401,11 +413,11 @@ function PolicyRow({ c, tool, onPolicy }: { c: ConnectorInfo; tool: ConnectorInf
         className="policy"
         aria-label={`${tool.title}：权限`}
         value={tool.policy}
-        disabled={saving}
+        disabled={saving || disabled}
         onChange={async event => {
           setSaving(true)
           try {
-            await onPolicy(c, tool.name, event.target.value as ToolPolicy)
+            await onPolicy(tool.name, event.target.value as ToolPolicy)
           } catch (error) {
             toast('error', cleanError(error))
           } finally {

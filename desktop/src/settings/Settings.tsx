@@ -4,14 +4,16 @@ import type { Binding, Feature } from '../bridge'
 import { CloseIcon, BackIcon, NavIcons } from '../icons'
 import { Connectors, type ConnectorsHead } from './Connectors'
 import { Models } from './Models'
+import { Plugins } from './Plugins'
 import { Devices, General, Permissions } from './panes'
 import { Secrets, type PaneHead } from './Secrets'
 
-type Pane = 'general' | 'models' | 'connectors' | 'secrets' | 'permissions' | 'devices'
+type Pane = 'general' | 'models' | 'connectors' | 'plugins' | 'secrets' | 'permissions' | 'devices'
 const PANES: Array<{ id: Pane; title: string; feature?: Feature }> = [
   { id: 'general', title: '通用' },
   { id: 'models', title: '模型' },
   { id: 'connectors', title: '连接器' },
+  { id: 'plugins', title: '插件' },
   { id: 'secrets', title: '密钥', feature: 'secrets' },
   { id: 'permissions', title: '权限' },
   { id: 'devices', title: '设备' },
@@ -20,8 +22,9 @@ const PANES: Array<{ id: Pane; title: string; feature?: Feature }> = [
 export function Settings({ open, binding, features, onClose, onSignOut }: { open: boolean; binding: Binding; features: readonly Feature[]; onClose: () => void; onSignOut: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
   const [pane, setPane] = useState<Pane>('general')
-  // The connectors pane can open one connector's page; it reports its title and a way back.
+  // The connectors and plugins panes can open one item's page; each reports its title and a way back.
   const [head, setHead] = useState<ConnectorsHead | null>(null)
+  const [pluginHead, setPluginHead] = useState<ConnectorsHead | null>(null)
   // So can the 密钥 pane, for one login's page and the add / edit form.
   const [secretsHead, setSecretsHead] = useState<PaneHead | null>(null)
 
@@ -39,7 +42,7 @@ export function Settings({ open, binding, features, onClose, onSignOut }: { open
     onSignOut()
   }
 
-  const sub = pane === 'connectors' ? head : pane === 'secrets' ? secretsHead : null
+  const sub = pane === 'connectors' ? head : pane === 'plugins' ? pluginHead : pane === 'secrets' ? secretsHead : null
   return (
     <dialog ref={ref} className="settings" aria-labelledby="settings-title" tabIndex={-1} onClose={onClose}>
       <nav className="settings-nav" aria-label="设置分类">
@@ -61,7 +64,7 @@ export function Settings({ open, binding, features, onClose, onSignOut }: { open
         <header className="pane-head">
           <div className="pane-title">
             {sub && (
-              <button type="button" className="icon back" aria-label="返回" title="返回" onClick={sub.back}>
+              <button type="button" className="icon back" aria-label={pane === 'plugins' ? '返回插件列表' : pane === 'connectors' ? '返回连接器列表' : '返回'} title="返回" onClick={sub.back}>
                 <BackIcon />
               </button>
             )}
@@ -75,6 +78,7 @@ export function Settings({ open, binding, features, onClose, onSignOut }: { open
         {open && pane === 'models' && <Models active />}
         {/* Always mounted, so a pending authorization keeps polling while you look elsewhere. */}
         <Connectors active={open && pane === 'connectors'} onHead={setHead} />
+        <Plugins active={open && pane === 'plugins'} onHead={setPluginHead} />
         {open && pane === 'secrets' && <Secrets onHead={setSecretsHead} />}
         {open && pane === 'permissions' && <Permissions />}
         {open && pane === 'devices' && <Devices />}

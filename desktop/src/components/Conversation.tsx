@@ -3,7 +3,7 @@
 // The composer (`dock`) floats over the bottom of the list: messages scroll on underneath it,
 // and the list is padded by the dock's height so the last message can still clear it.
 // Scrolled far up, a round button above the dock jumps back to the newest message.
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import type { TimelineItem } from '../bridge'
 import { ArrowDownIcon, Logo } from '../icons'
 import { TimelineRow, type ItemContext } from './items'
@@ -40,11 +40,32 @@ export function Conversation({ items, ctx, running, follow, dock }: { items: Tim
     return () => observer.disconnect()
   }, [])
 
+  // The list gets shorter when the on-screen keyboard comes up (or the window shrinks); stay on
+  // the newest message if you were there.
+  useEffect(() => {
+    const el = scroller.current
+    if (!el) return
+    const observer = new ResizeObserver(() => {
+      if (stick.current) toBottom()
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+
   const onScroll = () => {
     const el = scroller.current!
     const distance = el.scrollHeight - el.scrollTop - el.clientHeight
     stick.current = distance < NEAR_BOTTOM
     setAway(distance > FAR_FROM_BOTTOM)
+  }
+
+  // Touch screens: touching the conversation (to scroll or tap) closes the keyboard, as in
+  // Messages. iOS has no ✓ toolbar to do it (the glass plugin removes it). Only the composer:
+  // a field inside a card keeps its focus.
+  const closeKeyboard = (event: PointerEvent<HTMLElement>) => {
+    if (event.pointerType !== 'touch') return
+    const active = document.activeElement
+    if (active instanceof HTMLElement && active.closest('.dock')) active.blur()
   }
 
   const jump = () => {
@@ -57,7 +78,7 @@ export function Conversation({ items, ctx, running, follow, dock }: { items: Tim
   const visible = items.filter(item => !(item.kind === 'tool' && item.name === 'ask_user_question'))
   return (
     <div className="chat">
-      <main id="scroller" ref={scroller} onScroll={onScroll} style={{ paddingBottom: `calc(${dockHeight + 16}px + var(--tabbar-space, 0px))` }}>
+      <main id="scroller" ref={scroller} onScroll={onScroll} onPointerDown={closeKeyboard} style={{ paddingBottom: `calc(${dockHeight + 16}px + var(--tabbar-space, 0px))` }}>
         <div className="conversation" id="conversation">
           {visible.length === 0 && (
             <div className="empty" id="empty">

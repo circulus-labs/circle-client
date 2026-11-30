@@ -14,7 +14,7 @@
 - 侧边栏：左边一条窄栏（参考 Muse），每个面板一个按钮，设置在最下面；窗口窄到 640px 以下（以后的手机）变成底部浮着的玻璃标签栏。显示哪些面板由服务器 `GET /v1/info` 的 `features` 决定（`src/panels.tsx`），旧网关只有"对话"
 - 日程（提醒事项）：和 agent 共用一份列表（存在网关上，agent 离线时也能看、能改）。每条可以不带日期、带某一天或带具体时间；按已过期 / 今天 / 明天 / 以后 / 没有日期分组，勾上的过一会儿收进"已完成"；点一条直接改标题、备注、日期时间，或删除。有过期的，侧边栏按钮上显示数字。带时间的到点时，对话里出现一条"提醒到点"（点它打开日程），agent 随后发消息提醒你；agent 不在线时客户端自己发系统通知
 - 文献（论文阅读）：agent 的文献库（`@circle/dsh-papers`，镜像在网关上）。左边是论文、笔记、译文三组列表，顶上可以上传 PDF 或输入 arXiv 编号（都是发一条消息交给 agent 去加）；点一篇在右边打开原文，用 WebView 自带的 PDF 查看器显示，可以翻页、跳到第几页（对照回答里的 `[p.N]`）；"精读全文""找相关文献""存为笔记""翻译""提问"会往对话里发一条写好的请求并切到对话。笔记和译文渲染成 Markdown。为了在页面里显示 PDF，CSP 加了 `frame-src blob:`（只允许页面自己生成的 blob）
-- 设置：通用（服务器、版本、这台设备）、模型（供应商、模型和推理强度；各家 API key，只能写入、最多显示末 4 位；自定义端点，比如 Ollama 和代理。服务器保存，所有设备同步）、连接器（Gmail 的连接、断开、每个工具的权限）、权限（只读说明）、设备（可以移除别的设备）、退出
+- 设置：通用（服务器、版本、这台设备）、模型（供应商、模型和推理强度；各家 API key，只能写入、最多显示末 4 位；自定义端点，比如 Ollama 和代理。服务器保存，所有设备同步）、连接器（Gmail 的连接、断开、每个工具的权限）、插件（文献、日程等 agent 自带的插件：整体开关，每个工具的权限，和连接器一样分读取 / 写入和删除；插件要用的外部服务 key，比如文献的 OpenAlex，和模型的 key 一样只能写入、最多显示末 4 位；旧网关没有这一项时提示先更新）、权限（只读说明）、设备（可以移除别的设备）、退出
 
 ## 结构
 
@@ -104,7 +104,8 @@ CI 要能读 circle-gateway（core 依赖它的 `@circle/protocol`）：在 circ
 
 - **和桌面端一样的**：React 界面、`shell.ts`、client-core、HTTP / WebSocket 插件、配置和缓存的 JSON 文件。设备凭证存在 iOS 钥匙串（同一个 `keyring` crate）
 - **Liquid Glass 标签栏是原生的**：`src-tauri/plugins/glass` 是个小 Tauri 插件，用 SwiftUI 的 `glassEffect`（iOS 26；更早的系统退回毛玻璃材质）在 WKWebView 上面画标签栏，所以它能真正折射下面滚过的对话。页面通过 `CircleBridge.nativeTabs` 把面板列表交给它，点了哪个再通过 `select` 事件告诉页面；调用失败时页面照旧显示 CSS 标签栏
-- **页面里的 iOS 适配**（`styles/app.css` 末尾，`body[data-platform='ios']`）：铺满全屏、避开安全区（`viewport-fit=cover`）；顶栏去掉，logo 和连接状态变成浮在内容上的玻璃按钮；输入框是半透明毛玻璃；触屏上隐藏快捷键提示；输入框字号 16px（小于 16px 时 iOS 聚焦会放大页面）；设置是从底部滑上来的面板，打开弹窗（设置、看图）时原生标签栏会淡出让开。网页里的这些只能是毛玻璃（CSS 做不了折射），只有原生画的部分才是真 Liquid Glass
+- **去掉了键盘上方的 ∧ ∨ ✓ 工具条**：那是 WebKit 给网页表单准备的，聊天 app 用不上（点输入框、打字、点发送就行），接实体键盘时它还会单独停在屏幕底部压住标签栏。也在 glass 插件里做：把 WebKit 内容视图换成一个 `inputAccessoryView` 返回 nil 的子类。没有 ✓ 以后，在对话区域点一下或滑一下就收起键盘（`Conversation.tsx`，只对触屏、只对输入框生效），和「信息」一样
+- **页面里的 iOS 适配**（`styles/app.css` 末尾，`body[data-platform='ios']`）：铺满全屏、避开安全区（`viewport-fit=cover`）；顶栏去掉，logo 和连接状态变成浮在内容上的玻璃按钮；输入框是半透明毛玻璃；触屏上隐藏快捷键提示；输入框字号 16px（小于 16px 时 iOS 聚焦会放大页面）；设置是从底部滑上来的面板，打开弹窗（设置、看图）时原生标签栏会淡出让开；屏幕键盘弹出时，页面缩到键盘上方的可见区域（`src/keyboard.ts`），输入框贴着键盘，不再留出标签栏的位置，整页也不会被 WebKit 往上推，最新的消息停在输入框上方。网页里的这些只能是毛玻璃（CSS 做不了折射），只有原生画的部分才是真 Liquid Glass
 - **还没做**：主屏角标和推送（APNs）、下滑关闭设置面板的手势、保存附件（iOS 上的保存对话框还没试）、iPad 布局、真机签名（要 Apple Developer 团队，`bundle.iOS.developmentTeam`）
 
 **运行**：需要 Xcode、Rust 的 iOS target（`rustup target add aarch64-apple-ios aarch64-apple-ios-sim`）、和 Xcode SDK 同版本的 iOS 模拟器（Xcode → Settings → Components，或 `xcodebuild -downloadPlatform iOS`），然后
