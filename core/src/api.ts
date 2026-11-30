@@ -1,5 +1,34 @@
 // HTTP part of the Circle client protocol (see @circle/protocol and circle-docs/architecture.md).
-import type { ConnectorInfo, ConnectResponse, DeviceInfo, HistoryResponse, InfoResponse, PairResponse, ToolPolicy, ToolPolicyRequest } from '@circle/protocol'
+import type {
+  Attachment,
+  ConnectorInfo,
+  ConnectResponse,
+  CredentialRequest,
+  CredentialStatus,
+  DeviceInfo,
+  HistoryResponse,
+  InfoResponse,
+  ModelsResponse,
+  PairResponse,
+  PaperDocument,
+  PaperDocumentKind,
+  PapersResponse,
+  PluginEnabledRequest,
+  PluginInfo,
+  PluginsResponse,
+  Reminder,
+  ReminderInput,
+  RemindersResponse,
+  CredentialAnswer,
+  CredentialAnswerResponse,
+  SecretInfo,
+  SecretInput,
+  SecretsResponse,
+  SettingsPatch,
+  SettingsResponse,
+  ToolPolicy,
+  ToolPolicyRequest,
+} from '@circle/protocol'
 
 export class ApiError extends Error {
   constructor(
@@ -64,8 +93,160 @@ export class GatewayApi {
     await this.request('DELETE', `/v1/connectors/${encodeURIComponent(id)}`)
   }
 
+  /** The agent's plugins with their switches and tool permissions. An older server has none (404). */
+  async plugins(): Promise<PluginInfo[]> {
+    return (await this.request<PluginsResponse>('GET', '/v1/plugins')).plugins
+  }
+
+  /** Turns a plugin on or off; returns its updated info. */
+  setPluginEnabled(id: string, enabled: boolean): Promise<PluginInfo> {
+    const body: PluginEnabledRequest = { enabled }
+    return this.request('PUT', `/v1/plugins/${encodeURIComponent(id)}`, body)
+  }
+
+  /** Sets how one of a plugin's tools may run; returns the plugin's updated info. */
+  setPluginToolPolicy(id: string, tool: string, policy: ToolPolicy): Promise<PluginInfo> {
+    const body: ToolPolicyRequest = { policy }
+    return this.request('PUT', `/v1/plugins/${encodeURIComponent(id)}/tools/${encodeURIComponent(tool)}`, body)
+  }
+
+  /** Hands a plugin's key to the agent's credential store through the server; returns the plugin's updated info (key states only). */
+  setPluginKey(id: string, name: string, value: string): Promise<PluginInfo> {
+    const body: CredentialRequest = { value }
+    return this.request('PUT', `/v1/plugins/${encodeURIComponent(id)}/keys/${encodeURIComponent(name)}`, body)
+  }
+
+  /** Removes a plugin's key from the agent's credential store. */
+  deletePluginKey(id: string, name: string): Promise<PluginInfo> {
+    return this.request('DELETE', `/v1/plugins/${encodeURIComponent(id)}/keys/${encodeURIComponent(name)}`)
+  }
+
+  async reminders(): Promise<Reminder[]> {
+    return (await this.request<RemindersResponse>('GET', '/v1/reminders')).reminders
+  }
+
+  createReminder(input: ReminderInput): Promise<Reminder> {
+    return this.request('POST', '/v1/reminders', input)
+  }
+
+  updateReminder(id: string, patch: ReminderInput): Promise<Reminder> {
+    return this.request('PATCH', `/v1/reminders/${encodeURIComponent(id)}`, patch)
+  }
+
+  async deleteReminder(id: string): Promise<void> {
+    await this.request('DELETE', `/v1/reminders/${encodeURIComponent(id)}`)
+  }
+
+  /** GET /v1/secrets: the user's site credentials, without their values. */
+  async secrets(): Promise<SecretInfo[]> {
+    return (await this.request<SecretsResponse>('GET', '/v1/secrets')).secrets
+  }
+
+  /** POST /v1/secrets: a new credential; the server picks its handle. */
+  createSecret(input: SecretInput): Promise<SecretInfo> {
+    return this.request('POST', '/v1/secrets', input)
+  }
+
+  /** POST /v1/cards/:id/credential: the login a credential card asked for, straight to the agent's browserd. */
+  answerCredential(cardId: string, answer: CredentialAnswer): Promise<CredentialAnswerResponse> {
+    return this.request('POST', `/v1/cards/${encodeURIComponent(cardId)}/credential`, answer)
+  }
+
+  /** PUT /v1/secrets/:id: change a credential; an empty password keeps the stored one. */
+  setSecret(id: string, input: SecretInput): Promise<SecretInfo> {
+    return this.request('PUT', `/v1/secrets/${encodeURIComponent(id)}`, input)
+  }
+
+  async deleteSecret(id: string): Promise<void> {
+    await this.request('DELETE', `/v1/secrets/${encodeURIComponent(id)}`)
+  }
+
+  settings(): Promise<SettingsResponse> {
+    return this.request('GET', '/v1/settings')
+  }
+
+  /** Rejects with ApiError 409 when another device changed the settings since `patch.revision`. */
+  updateSettings(patch: SettingsPatch): Promise<SettingsResponse> {
+    return this.request('PATCH', '/v1/settings', patch)
+  }
+
+  /** Hands a provider key to the agent through the server; only its status comes back. */
+  setCredential(name: string, value: string): Promise<CredentialStatus> {
+    const body: CredentialRequest = { value }
+    return this.request('PUT', `/v1/settings/credentials/${encodeURIComponent(name)}`, body)
+  }
+
+  deleteCredential(name: string): Promise<CredentialStatus> {
+    return this.request('DELETE', `/v1/settings/credentials/${encodeURIComponent(name)}`)
+  }
+
+  models(): Promise<ModelsResponse> {
+    return this.request('GET', '/v1/models')
+  }
+
+  /** GET /v1/papers: the agent's paper library, with its notes and translations. */
+  papers(): Promise<PapersResponse> {
+    return this.request('GET', '/v1/papers')
+  }
+
+  /** GET /v1/papers/:id/pdf: the PDF's bytes. */
+  async paperPdf(id: string): Promise<ArrayBuffer> {
+    let res: Response
+    try {
+      res = await this.fetchImpl(`${this.baseUrl}/v1/papers/${encodeURIComponent(id)}/pdf`, { headers: this.auth(), signal: AbortSignal.timeout(120_000) })
+    } catch (error) {
+      throw new ApiError(0, `连不上服务器：${(error as Error).message}`)
+    }
+    if (!res.ok) {
+      const body = (await res.json().catch(() => ({}))) as any
+      throw new ApiError(res.status, res.status === 404 ? (body?.message === 'the PDF has not arrived yet' ? 'PDF 还在同步，稍等一下再打开。' : '这篇文献不在服务器上了。') : `HTTP ${res.status}`)
+    }
+    return res.arrayBuffer()
+  }
+
+  /** GET /v1/papers/documents/:kind/:name: a note or translation with its Markdown. */
+  paperDocument(kind: PaperDocumentKind, name: string): Promise<PaperDocument> {
+    return this.request('GET', `/v1/papers/documents/${kind}/${encodeURIComponent(name)}`)
+  }
+
   history(since: number, limit = 200): Promise<HistoryResponse> {
     return this.request('GET', `/v1/history?since=${since}&limit=${limit}`)
+  }
+
+  /** POST /v1/attachments: stores a file on the server, to send with a message by id. */
+  async uploadAttachment(data: Uint8Array | ArrayBuffer | Blob, name: string, mimeType: string): Promise<Attachment> {
+    let res: Response
+    try {
+      res = await this.fetchImpl(`${this.baseUrl}/v1/attachments?name=${encodeURIComponent(name)}`, {
+        method: 'POST',
+        headers: { ...this.auth(), 'content-type': mimeType || 'application/octet-stream' },
+        body: data as BodyInit,
+        signal: AbortSignal.timeout(300_000),
+      })
+    } catch (error) {
+      throw new ApiError(0, `连不上服务器：${(error as Error).message}`)
+    }
+    const body = (await res.json().catch(() => ({}))) as any
+    if (res.status === 404) throw new ApiError(404, '这个服务器还不支持附件，请先更新 circle-gateway。')
+    if (res.status === 413) throw new ApiError(413, body?.message ?? '文件太大了。')
+    if (!res.ok) throw new ApiError(res.status, body?.message ?? body?.error ?? `HTTP ${res.status}`)
+    return body as Attachment
+  }
+
+  /** GET /v1/attachments/:id: the file's bytes and type. */
+  async attachment(id: string): Promise<{ data: ArrayBuffer; mimeType: string }> {
+    let res: Response
+    try {
+      res = await this.fetchImpl(`${this.baseUrl}/v1/attachments/${encodeURIComponent(id)}`, { headers: this.auth(), signal: AbortSignal.timeout(120_000) })
+    } catch (error) {
+      throw new ApiError(0, `连不上服务器：${(error as Error).message}`)
+    }
+    if (!res.ok) throw new ApiError(res.status, res.status === 404 ? '附件不在服务器上了。' : `HTTP ${res.status}`)
+    return { data: await res.arrayBuffer(), mimeType: res.headers.get('content-type') ?? 'application/octet-stream' }
+  }
+
+  private auth(): Record<string, string> {
+    return this.token ? { authorization: `Bearer ${this.token}` } : {}
   }
 
   private async request<T>(method: string, path: string, body?: unknown): Promise<T> {

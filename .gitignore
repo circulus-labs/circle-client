@@ -4,3 +4,10 @@ dist/
 .DS_Store
 __pycache__/
 .venv/
+
+# desktop build output
+desktop/dist/
+desktop/src-tauri/target/
+# Tauri regenerates the ACL schemas; the native projects in gen/ (iOS: gen/apple) are kept (they have their own
+# .gitignore for build output and the Rust static libs).
+desktop/src-tauri/gen/schemas/

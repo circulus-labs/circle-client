@@ -235,3 +235,186 @@ test('timeline folds events idempotently and marks stale cards', () => {
   assert.equal(copy.cursor, 4)
   assert.equal(copy.list().length, 4)
 })
+
+test('attachments: upload, send with a message, see them in the timeline and on another device', async () => {
+  const gw = await startGateway()
+  const agent = await fakeAgent(gw)
+  const platform = memoryPlatform()
+  const client = new CircleClient(platform)
+  const w = watch(client)
+  try {
+    await client.start()
+    await client.pair(gw.http, gw.store.createSetupCode(60_000), 'laptop')
+    await w.phase(idle)
+
+    const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('pixels')])
+    const image = await client.uploadAttachment(new Blob([png], { type: 'image/png' }), '截图.png', 'image/png')
+    const notes = await client.uploadAttachment(new TextEncoder().encode('meeting notes'), 'notes.txt', 'text/plain')
+    assert.deepEqual([image.kind, notes.kind], ['image', 'file'])
+
+    const id = client.send('', [image, notes])
+    const pending = client.items().find(i => i.key === `user:${id}`)
+    assert.deepEqual(pending.attachments.map(a => a.name), ['截图.png', 'notes.txt'])
+    await w.item(i => i.kind === 'assistant')
+    assert.equal(client.items().find(i => i.key === `user:${id}`).pending, undefined)
+    assert.deepEqual(agent.state.blocks[0].map(b => b.type), ['image', 'text'])
+    assert.equal(agent.state.saved[0].name, 'notes.txt')
+
+    const { data, mimeType } = await client.attachmentData(image.id)
+    assert.equal(mimeType, 'image/png')
+    assert.deepEqual(Buffer.from(data), png)
+
+    // Another device sees the attachments in history.
+    const other = new CircleClient(memoryPlatform())
+    await other.pair(gw.http, gw.store.createSetupCode(60_000), 'phone')
+    await until(() => other.items().some(i => i.kind === 'user'))
+    assert.deepEqual(other.items().find(i => i.kind === 'user').attachments.map(a => a.id), [image.id, notes.id])
+    other.stop()
+
+    assert.throws(() => client.send('   '), /empty message/)
+  } finally {
+    client.stop()
+    agent.close()
+    await gw.stop()
+  }
+})
+
+test('reminders: features, the shared list on two devices, rollback, cache, and a due reminder in the timeline', async () => {
+  const gw = await startGateway()
+  const agent = await fakeAgent(gw)
+  const mac = new CircleClient(memoryPlatform())
+  const phonePlatform = memoryPlatform()
+  const phone = new CircleClient(phonePlatform)
+  const w = watch(mac)
+  try {
+    await mac.start()
+    await mac.pair(gw.http, gw.store.createSetupCode(60_000), 'mac')
+    await phone.start()
+    await phone.pair(gw.http, gw.store.createSetupCode(60_000), 'phone')
+    await until(() => mac.features().includes('reminders') && phone.features().includes('reminders'))
+
+    // One device adds, the other sees it live.
+    const milk = await mac.createReminder({ title: '买牛奶' })
+    await until(() => phone.reminders().some(r => r.id === milk.id))
+
+    // A change shows at once, before the server answers, and arrives on the other device.
+    const pending = mac.updateReminder(milk.id, { completed: true, dueDate: '2026-11-25' })
+    assert.equal(mac.reminders().find(r => r.id === milk.id).completed, true, 'applied locally right away')
+    await pending
+    await until(() => phone.reminders().find(r => r.id === milk.id)?.completed === true)
+    assert.equal(phone.reminders().find(r => r.id === milk.id).dueDate, '2026-11-25')
+
+    // A change the server refuses is rolled back.
+    await assert.rejects(mac.updateReminder(milk.id, { dueDate: '2026-02-30' }), /dueDate/)
+    assert.equal(mac.reminders().find(r => r.id === milk.id).dueDate, '2026-11-25')
+
+    // The agent deletes it; both devices drop it.
+    const res = await fetch(`${gw.agentHttp}/v1/agent/reminders/${milk.id}`, { method: 'DELETE', headers: { authorization: 'Bearer test-agent-credential' } })
+    assert.equal(res.status, 200)
+    await until(() => mac.reminders().length === 0 && phone.reminders().length === 0)
+
+    // A timed one comes due: a reminder item, then the agent's reply.
+    await phone.createReminder({ title: 'Call Mum', dueAt: Date.now() + 100 })
+    const due = await w.item(i => i.kind === 'reminder')
+    assert.equal(due.reminder.title, 'Call Mum')
+    assert.match((await w.item(i => i.kind === 'assistant')).text, /circle-reminder/)
+
+    // The list and the features come back from the cache on the next start, before connecting.
+    phone.stop()
+    const again = new CircleClient(memoryPlatform(phonePlatform.shared))
+    let cachedFeatures
+    again.on('features', f => (cachedFeatures ??= f))
+    await again.start()
+    assert.ok(cachedFeatures.includes('reminders'))
+    assert.deepEqual(again.reminders().map(r => r.title), ['Call Mum'])
+    again.stop()
+  } finally {
+    mac.stop()
+    phone.stop()
+    agent.close()
+    await gw.stop()
+  }
+})
+
+test('model settings: read, change from one device, the other hears it; keys come back as status only', async () => {
+  const gw = await startGateway()
+  const agent = await fakeAgent(gw, { settings: true })
+  const mac = new CircleClient(memoryPlatform())
+  const phone = new CircleClient(memoryPlatform())
+  try {
+    await mac.start()
+    await mac.pair(gw.http, gw.store.createSetupCode(60_000), 'mac')
+    await phone.start()
+    await phone.pair(gw.http, gw.store.createSetupCode(60_000), 'phone')
+    await until(() => mac.status.phase === 'connected' && mac.status.agent.state === 'idle' && phone.status.phase === 'connected')
+
+    const before = await mac.settings()
+    assert.equal(before.model, 'deepseek/deepseek-flash')
+    const models = await mac.models()
+    assert.ok(models.providers.find(p => p.id === 'openai').models.some(m => m.id === 'gpt-6-luna'))
+
+    const heard = []
+    phone.on('settings', s => heard.push(s))
+    const after = await mac.updateSettings({ revision: before.revision, model: 'openai/gpt-6-luna', reasoning: 'low' })
+    assert.equal(after.model, 'openai/gpt-6-luna')
+    await until(() => heard.some(s => s.model === 'openai/gpt-6-luna'))
+    await until(() => mac.status.phase === 'connected' && mac.status.agent.model === 'openai/gpt-6-luna' && mac.status.agent.state === 'idle')
+
+    // A stale revision is refused with 409.
+    await assert.rejects(phone.updateSettings({ revision: before.revision, model: 'deepseek/deepseek-flash' }), e => e.status === 409)
+
+    const status = await mac.setCredential('OPENAI_API_KEY', 'sk-from-the-client-0123456789')
+    assert.deepEqual(status, { configured: true, source: 'store', hint: '…6789' })
+    assert.equal(agent.state.credentials.OPENAI_API_KEY, 'sk-from-the-client-0123456789')
+    const read = await phone.settings()
+    assert.equal(read.credentials.OPENAI_API_KEY.configured, true)
+    assert.ok(!JSON.stringify(read).includes('sk-from-the-client'))
+    assert.deepEqual(await mac.deleteCredential('OPENAI_API_KEY'), { configured: false })
+  } finally {
+    mac.stop()
+    phone.stop()
+    agent.close()
+    await gw.stop()
+  }
+})
+
+test('papers: the library the agent mirrors shows up, follows changes, opens PDFs and notes, and is cached', async () => {
+  const gw = await startGateway()
+  const agentAuth = { authorization: 'Bearer test-agent-credential' }
+  const put = (path, body, type = 'application/json') =>
+    fetch(`${gw.agentHttp}${path}`, { method: 'PUT', headers: { ...agentAuth, 'content-type': type }, body: type === 'application/json' ? JSON.stringify(body) : body })
+  const platform = memoryPlatform()
+  const mac = new CircleClient(platform)
+  try {
+    await mac.start()
+    await mac.pair(gw.http, gw.store.createSetupCode(60_000), 'mac')
+    await until(() => mac.features().includes('papers'))
+    assert.deepEqual(mac.papers(), { papers: [], documents: [] })
+
+    // The agent adds a paper and its PDF; the client refetches on papers_changed.
+    assert.equal((await put('/v1/agent/papers/p1', { title: 'Attention Is All You Need', source: 'arXiv 1706.03762', pages: 15 })).status, 200)
+    const pdf = Buffer.from('%PDF-1.4\nhello\n%%EOF\n')
+    assert.equal((await put('/v1/agent/papers/p1/pdf', pdf, 'application/pdf')).status, 200)
+    await until(() => mac.papers().papers[0]?.size === pdf.length)
+    assert.deepEqual(Buffer.from(await mac.paperPdf('p1')), pdf)
+    await assert.rejects(mac.paperPdf('p9'), /不在服务器上/)
+
+    // A note.
+    await put(`/v1/agent/papers/documents/note/${encodeURIComponent('精读.md')}`, { title: '精读', content: '# 精读\n\n[p.5]\n' })
+    await until(() => mac.papers().documents.length === 1)
+    assert.equal((await mac.paperDocument('note', '精读.md')).content, '# 精读\n\n[p.5]\n')
+
+    // Back from the cache on the next start, before connecting.
+    mac.stop()
+    const again = new CircleClient(memoryPlatform(platform.shared))
+    let cached
+    again.on('papers', p => (cached ??= p))
+    await again.start()
+    assert.deepEqual(cached.papers.map(p => p.id), ['p1'])
+    assert.deepEqual(cached.documents.map(d => d.name), ['精读.md'])
+    again.stop()
+  } finally {
+    mac.stop()
+    await gw.stop()
+  }
+})

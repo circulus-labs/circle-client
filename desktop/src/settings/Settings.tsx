@@ -1,0 +1,88 @@
+// Settings dialog: a left nav and one pane at a time.
+import { useEffect, useRef, useState } from 'react'
+import type { Binding, Feature } from '../bridge'
+import { CloseIcon, BackIcon, NavIcons } from '../icons'
+import { Connectors, type ConnectorsHead } from './Connectors'
+import { Models } from './Models'
+import { Plugins } from './Plugins'
+import { Devices, General, Permissions } from './panes'
+import { Secrets, type PaneHead } from './Secrets'
+
+type Pane = 'general' | 'models' | 'connectors' | 'plugins' | 'secrets' | 'permissions' | 'devices'
+const PANES: Array<{ id: Pane; title: string; feature?: Feature }> = [
+  { id: 'general', title: '通用' },
+  { id: 'models', title: '模型' },
+  { id: 'connectors', title: '连接器' },
+  { id: 'plugins', title: '插件' },
+  { id: 'secrets', title: '密钥', feature: 'secrets' },
+  { id: 'permissions', title: '权限' },
+  { id: 'devices', title: '设备' },
+]
+
+export function Settings({ open, binding, features, onClose, onSignOut }: { open: boolean; binding: Binding; features: readonly Feature[]; onClose: () => void; onSignOut: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const [pane, setPane] = useState<Pane>('general')
+  // The connectors and plugins panes can open one item's page; each reports its title and a way back.
+  const [head, setHead] = useState<ConnectorsHead | null>(null)
+  const [pluginHead, setPluginHead] = useState<ConnectorsHead | null>(null)
+  // So can the 密钥 pane, for one login's page and the add / edit form.
+  const [secretsHead, setSecretsHead] = useState<PaneHead | null>(null)
+
+  useEffect(() => {
+    const dialog = ref.current!
+    if (open && !dialog.open) {
+      dialog.showModal()
+      // showModal focuses the first nav item and Chromium draws its focus ring; start on the dialog instead.
+      dialog.focus()
+    } else if (!open && dialog.open) dialog.close()
+  }, [open])
+
+  const signOut = async () => {
+    if (!confirm('退出这台设备？服务器上会移除它，本机的对话缓存也会清掉。agent 里的对话不受影响。')) return
+    onSignOut()
+  }
+
+  const sub = pane === 'connectors' ? head : pane === 'plugins' ? pluginHead : pane === 'secrets' ? secretsHead : null
+  return (
+    <dialog ref={ref} className="settings" aria-labelledby="settings-title" tabIndex={-1} onClose={onClose}>
+      <nav className="settings-nav" aria-label="设置分类">
+        <h2 id="settings-title">设置</h2>
+        {PANES.filter(p => !p.feature || features.includes(p.feature)).map(p => (
+          <button key={p.id} type="button" className="nav-item" aria-current={pane === p.id ? 'page' : undefined} onClick={() => setPane(p.id)}>
+            {NavIcons[p.id]}
+            <span>{p.title}</span>
+          </button>
+        ))}
+        <span className="spacer" />
+        <button type="button" className="nav-item danger" onClick={signOut}>
+          {NavIcons.signOut}
+          <span>退出</span>
+        </button>
+      </nav>
+
+      <div className="settings-main">
+        <header className="pane-head">
+          <div className="pane-title">
+            {sub && (
+              <button type="button" className="icon back" aria-label={pane === 'plugins' ? '返回插件列表' : pane === 'connectors' ? '返回连接器列表' : '返回'} title="返回" onClick={sub.back}>
+                <BackIcon />
+              </button>
+            )}
+            <h3>{sub ? sub.title : PANES.find(p => p.id === pane)!.title}</h3>
+          </div>
+          <button type="button" className="icon close" aria-label="关闭设置" title="关闭" onClick={onClose}>
+            <CloseIcon />
+          </button>
+        </header>
+        {open && pane === 'general' && <General binding={binding} />}
+        {open && pane === 'models' && <Models active />}
+        {/* Always mounted, so a pending authorization keeps polling while you look elsewhere. */}
+        <Connectors active={open && pane === 'connectors'} onHead={setHead} />
+        <Plugins active={open && pane === 'plugins'} onHead={setPluginHead} />
+        {open && pane === 'secrets' && <Secrets onHead={setSecretsHead} />}
+        {open && pane === 'permissions' && <Permissions />}
+        {open && pane === 'devices' && <Devices />}
+      </div>
+    </dialog>
+  )
+}

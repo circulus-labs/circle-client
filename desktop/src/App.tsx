@@ -1,0 +1,156 @@
+// Root: keeps the shell's state (status, binding, timeline, reminders) in sync and picks the
+// screen. Once paired: the sidebar (the panels the server supports) and the open panel.
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { api, cleanError, type AppState, type Attachment, type CardResponse, type TimelineItem } from './bridge'
+import { ImageViewer } from './attachments'
+import { Composer } from './components/Composer'
+import { Conversation } from './components/Conversation'
+import { Papers } from './components/Papers'
+import { BrowserView } from './components/BrowserView'
+import { Reminders } from './components/Reminders'
+import { Sidebar } from './components/Sidebar'
+import { Banner, TopBar } from './components/TopBar'
+import { Welcome } from './components/Welcome'
+import { isOverdue } from './format'
+import { rememberedPanel, rememberPanel, visiblePanels, type PanelId } from './panels'
+import { Settings } from './settings/Settings'
+import { useToast } from './toasts'
+
+/** Replaces items by key, appending new ones in order. */
+function merge(items: TimelineItem[], changed: TimelineItem[]): TimelineItem[] {
+  const next = [...items]
+  const index = new Map(next.map((item, i) => [item.key, i]))
+  for (const item of changed) {
+    const at = index.get(item.key)
+    if (at === undefined) {
+      index.set(item.key, next.length)
+      next.push(item)
+    } else next[at] = item
+  }
+  return next
+}
+
+export function App() {
+  const toast = useToast()
+  const [state, setState] = useState<AppState | null>(null)
+  const [follow, setFollow] = useState(0)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [viewing, setViewing] = useState<Attachment | null>(null)
+  const [panel, setPanel] = useState<PanelId>(rememberedPanel)
+
+  useEffect(() => {
+    const offs = [
+      api.onStatus(status => setState(s => s && { ...s, status })),
+      api.onBinding(binding => setState(s => s && { ...s, binding })),
+      api.onReset(items => {
+        setState(s => s && { ...s, items })
+        setFollow(n => n + 1)
+      }),
+      api.onItems(changed => {
+        setState(s => s && { ...s, items: merge(s.items, changed) })
+        // Your own new message and a new card bring the view to the bottom.
+        if (changed.some(i => (i.kind === 'user' && i.pending) || (i.kind === 'card' && i.status === 'open'))) setFollow(n => n + 1)
+      }),
+      api.onToast(t => toast(t.level, t.text)),
+      api.onFeatures(features => setState(s => s && { ...s, features })),
+      api.onReminders(reminders => setState(s => s && { ...s, reminders })),
+      api.onPapers(papers => setState(s => s && { ...s, papers })),
+    ]
+    api.state().then(initial => {
+      setState(initial)
+      setFollow(n => n + 1)
+    })
+    return () => offs.forEach(off => off())
+  }, [toast])
+
+  const onAnswer = useCallback(
+    async (cardId: string, response: CardResponse) => {
+      try {
+        await api.answer(cardId, response)
+      } catch (error) {
+        toast('error', cleanError(error))
+      }
+    },
+    [toast],
+  )
+  const onStop = useCallback(async () => {
+    try {
+      await api.abort()
+    } catch (error) {
+      toast('error', cleanError(error))
+    }
+  }, [toast])
+  const closeViewer = useCallback(() => setViewing(null), [])
+  const selectPanel = useCallback((id: PanelId) => {
+    setPanel(id)
+    rememberPanel(id)
+  }, [])
+  /** A request from a panel (e.g. 文献's 精读): sent as the user's message, then the conversation shows. */
+  const askAgent = useCallback(
+    async (text: string, attachments: Attachment[] = []) => {
+      try {
+        await api.send(text, attachments)
+        selectPanel('chat')
+      } catch (error) {
+        toast('error', cleanError(error))
+      }
+    },
+    [selectPanel, toast],
+  )
+
+  const binding = state?.binding ?? null
+  const status = state?.status ?? { phase: 'connecting' as const }
+  const connected = status.phase === 'connected'
+  const running = connected && status.agent.state === 'running'
+  const ctx = useMemo(() => ({ binding, connected, onAnswer, onView: setViewing, onOpenPanel: selectPanel }), [binding, connected, onAnswer, selectPanel])
+  const panels = useMemo(() => visiblePanels(state?.features ?? []), [state?.features])
+  const overdue = useMemo(() => (state?.reminders ?? []).filter(r => isOverdue(r)).length, [state?.reminders])
+
+  if (!state) return null
+  if (!binding)
+    return (
+      <>
+        <TopBar status={status} binding={binding} onReconnect={() => void api.reconnect()} onSettings={() => setSettingsOpen(true)} />
+        <Welcome
+          status={status}
+          defaults={state.defaults}
+          onPaired={next => {
+            setState(next)
+            setFollow(n => n + 1)
+          }}
+        />
+      </>
+    )
+
+  // A panel the server does not offer (an older server, or before the first connection) falls back to the conversation.
+  const shown: PanelId = panels.some(p => p.id === panel) ? panel : 'chat'
+  return (
+    <>
+      <div className="app" data-panel={shown}>
+        <Sidebar panels={panels} active={shown} badges={{ reminders: overdue }} onSelect={selectPanel} onSettings={() => setSettingsOpen(true)} />
+        <div className="app-main">
+          <TopBar status={status} binding={binding} onReconnect={() => void api.reconnect()} onSettings={() => setSettingsOpen(true)} />
+          <Banner status={status} />
+          {shown === 'chat' && (
+            <Conversation items={state.items} ctx={ctx} running={running} follow={follow} dock={<Composer running={running} canDrop={!settingsOpen} onStop={onStop} />} />
+          )}
+          {shown === 'reminders' && <Reminders reminders={state.reminders} connected={connected} />}
+          {shown === 'papers' && <Papers library={state.papers} connected={connected} onAsk={askAgent} />}
+          {shown === 'browser' && <BrowserView connected={connected} />}
+        </div>
+      </div>
+      <Settings
+        open={settingsOpen}
+        binding={binding}
+        features={state.features}
+        onClose={() => setSettingsOpen(false)}
+        onSignOut={async () => {
+          const next = await api.signOut()
+          setSettingsOpen(false)
+          setState(next)
+        }}
+      />
+      <ImageViewer attachment={viewing} onClose={closeViewer} />
+    </>
+  )
+}

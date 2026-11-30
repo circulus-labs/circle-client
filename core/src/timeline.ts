@@ -1,7 +1,8 @@
 // Folds the gateway's conversation events into what a client draws: one item per message,
-// one per tool call (start and end merged), one per card (open → closed), plus notices.
+// one per tool call (start and end merged), one per card (open → closed), plus notices and
+// reminders that came due.
 // Serializable, so platforms can cache it and redraw instantly on the next start.
-import type { Card, CardResponse, ConversationEvent, NoticeCode } from '@circle/protocol'
+import type { Attachment, Card, CardResponse, ConversationEvent, NoticeCode, Reminder } from '@circle/protocol'
 
 export type TimelineItem =
   | {
@@ -11,6 +12,7 @@ export type TimelineItem =
       text: string
       clientId: string
       deviceId?: string
+      attachments?: Attachment[]
       /** Sent from this device and not yet recorded by the gateway. */
       pending?: boolean
     }
@@ -36,6 +38,8 @@ export type TimelineItem =
       response?: CardResponse
       answeredBy?: string
     }
+  /** A timed reminder came due (the agent's own message about it follows). */
+  | { key: string; kind: 'reminder'; time: number; reminder: Reminder }
   | {
       key: string
       kind: 'notice'
@@ -91,8 +95,8 @@ export class Timeline {
   }
 
   /** A message typed on this device, shown before the gateway confirms it. */
-  addPending(clientId: string, text: string, time: number): TimelineItem {
-    const item: TimelineItem = { key: `user:${clientId}`, kind: 'user', time, text, clientId, pending: true }
+  addPending(clientId: string, text: string, time: number, attachments: Attachment[] = []): TimelineItem {
+    const item: TimelineItem = { key: `user:${clientId}`, kind: 'user', time, text, clientId, ...(attachments.length > 0 ? { attachments } : {}), pending: true }
     this.push(item)
     return item
   }
@@ -110,9 +114,12 @@ export class Timeline {
           delete existing.pending
           existing.deviceId = event.deviceId
           existing.time = time
+          if (event.attachments) existing.attachments = event.attachments
           return [existing]
         }
-        return [this.push({ key, kind: 'user', time, text: event.text, clientId: event.clientId, deviceId: event.deviceId })]
+        return [
+          this.push({ key, kind: 'user', time, text: event.text, clientId: event.clientId, deviceId: event.deviceId, ...(event.attachments ? { attachments: event.attachments } : {}) }),
+        ]
       }
       case 'assistant_message':
         return [this.push({ key: `e:${event.seq}`, kind: 'assistant', time, text: event.text, ...(event.reasoning ? { reasoning: event.reasoning } : {}) })]
@@ -170,6 +177,8 @@ export class Timeline {
         if (event.deviceId) item.answeredBy = event.deviceId
         return [item]
       }
+      case 'reminder_due':
+        return [this.push({ key: `e:${event.seq}`, kind: 'reminder', time, reminder: event.reminder })]
       case 'notice':
         return [
           this.push({

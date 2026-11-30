@@ -6,8 +6,46 @@
 //
 // Connection phases follow docs/connection-state.md §6. Messages typed while offline are
 // kept in a persistent outbox and resent after reconnecting; the gateway drops duplicates.
-import { PROTOCOL_VERSION, type AgentStatus, type CardResponse, type ClientMessage, type ConnectorInfo, type ConnectResponse, type DeviceInfo, type ToolPolicy, type InfoResponse, type ServerMessage } from '@circle/protocol'
+//
+// Besides the conversation, the client mirrors the server's optional features (GET /v1/info,
+// which decide the sidebar's panels) and the user's reminders: fetched after every `ready`,
+// then kept current by `reminder` / `reminder_deleted` frames. Both are cached for the next
+// start. Reminder changes are applied locally at once and rolled back if the server refuses.
+// The paper library (read-only here; the agent writes it) is fetched after `ready` and again on
+// every `papers_changed` frame, and cached too; PDFs and documents are fetched when opened.
+import {
+  ATTACHMENTS_PER_MESSAGE,
+  PROTOCOL_VERSION,
+  type AgentStatus,
+  type Attachment,
+  type CardResponse,
+  type ClientMessage,
+  type ConnectorInfo,
+  type ConnectResponse,
+  type CredentialStatus,
+  type DeviceInfo,
+  type Feature,
+  type InfoResponse,
+  type CredentialAnswer,
+  type CredentialAnswerResponse,
+  type SecretInfo,
+  type SecretInput,
+  type ModelSettings,
+  type ModelsResponse,
+  type PaperDocument,
+  type PaperDocumentKind,
+  type PapersResponse,
+  type Reminder,
+  type ReminderInput,
+  type ServerMessage,
+  type SettingsPatch,
+  type SettingsResponse,
+  type ToolPolicy,
+  type PluginInfo,
+} from '@circle/protocol'
 import { ApiError, GatewayApi } from './api.js'
+import { E2EClient, decodePairingCode, fingerprint, type DeviceState } from '@circle/e2e'
+import { E2ETransport } from './e2e.js'
 import { CONFIG_KEY, CREDENTIAL_KEY, emptyConfig, isInsecureRemote, migrateConfig, normalizeBaseUrl, type Binding, type ClientConfig, type DeviceCredential } from './config.js'
 import { Emitter, type Platform } from './platform.js'
 import { Timeline, type TimelineItem, type TimelineSnapshot } from './timeline.js'
@@ -28,15 +66,26 @@ export interface ClientEvents extends Record<string, unknown> {
   /** Something to tell the user once, e.g. an error frame from the gateway. */
   toast: { level: 'info' | 'warning' | 'error'; text: string }
   binding: Binding | null
+  /** The server's optional features changed (they pick the sidebar's panels). */
+  features: Feature[]
+  /** The reminder list changed; the full list, in no particular order. */
+  reminders: Reminder[]
+  /** The model settings changed on the server (any device, a config import, or a rollback). */
+  settings: ModelSettings & { lastError?: string }
+  /** The paper library changed; the whole library. */
+  papers: PapersResponse
 }
 
 interface OutboxEntry {
   clientId: string
   text: string
+  /** Already uploaded; only the ids go in the frame. */
+  attachments?: Attachment[]
 }
 
 const PING_EVERY_MS = 25_000
 const SILENCE_LIMIT_MS = 60_000
+const STALE_AFTER_MS = PING_EVERY_MS + 10_000
 const READY_TIMEOUT_MS = 15_000
 
 export class CircleClient extends Emitter<ClientEvents> {
@@ -57,6 +106,16 @@ export class CircleClient extends Emitter<ClientEvents> {
   private pendingCards: import('@circle/protocol').Card[] = []
   private saveTimer: ReturnType<typeof setTimeout> | undefined
   private stopped = false
+  private featureList: Feature[] = []
+  private readonly reminderMap = new Map<string, Reminder>()
+  /** The newest `updatedAt` the server confirmed per reminder; older copies arriving late are ignored. */
+  private readonly reminderVersions = new Map<string, number>()
+  private paperLibrary: PapersResponse = { papers: [], documents: [] }
+  /** A papers refetch is running / another one was asked for meanwhile. */
+  private papersFetch: { again: boolean } | undefined
+
+  /** Set for an end-to-end binding: fetch and sockets go through the encrypted channel. */
+  private transport: E2ETransport | undefined
 
   constructor(private readonly platform: Platform) {
     super()
@@ -69,11 +128,15 @@ export class CircleClient extends Emitter<ClientEvents> {
     this.config = migrateConfig(await this.platform.kv.get(CONFIG_KEY))
     const binding = this.config.binding
     if (!binding) return this.setStatus({ phase: 'setup' })
-    this.token = parseCredential(await this.platform.secrets.get(CREDENTIAL_KEY))?.accessToken
-    if (!this.token) {
+    const credential = parseCredential(await this.platform.secrets.get(CREDENTIAL_KEY))
+    this.token = credential?.accessToken
+    this.transport?.close()
+    this.transport = undefined
+    if (!this.token || (binding.e2e && !credential?.e2e)) {
       // Config without a credential (e.g. keychain wiped): treat as signed out.
       return this.setStatus({ phase: 'needs-attention', reason: 'signed-out', detail: '这台设备的凭证不见了，请重新配对。' })
     }
+    if (binding.e2e && credential?.e2e) this.transport = new E2ETransport(deviceState(binding, credential.e2e), this.platform.relaySocket)
     await this.loadCache(binding.serverId)
     this.emit('reset', this.timeline.list())
     this.connect()
@@ -99,9 +162,67 @@ export class CircleClient extends Emitter<ClientEvents> {
     return this.timeline.list()
   }
 
+  features(): Feature[] {
+    return this.featureList
+  }
+
+  reminders(): Reminder[] {
+    return [...this.reminderMap.values()]
+  }
+
+  papers(): PapersResponse {
+    return this.paperLibrary
+  }
+
+  /** The user's site credentials (feature "secrets"), without their values. */
+  secrets(): Promise<SecretInfo[]> {
+    return this.api().secrets()
+  }
+
+  setSecret(id: string, input: SecretInput): Promise<SecretInfo> {
+    return this.api().setSecret(id, input)
+  }
+
+  createSecret(input: SecretInput): Promise<SecretInfo> {
+    return this.api().createSecret(input)
+  }
+
+  /** Answers a credential card with the login it asked for; the card closes with the handle. */
+  answerCredential(cardId: string, answer: CredentialAnswer): Promise<CredentialAnswerResponse> {
+    return this.api().answerCredential(cardId, answer)
+  }
+
+  deleteSecret(id: string): Promise<void> {
+    return this.api().deleteSecret(id)
+  }
+
+  /** The agent's browser, live (feature "browser"): a socket of BrowserViewMessage JSON frames. */
+  openBrowserView(): WebSocket {
+    const binding = this.config.binding
+    if (!binding || !this.token) throw new Error('not set up')
+    const url = `${binding.baseUrl.replace(/^http/, 'ws')}/v1/browser`
+    return this.transport ? this.transport.openSocket(url) : this.platform.openSocket(url, this.token)
+  }
+
+  /** A paper's PDF bytes, for the reader. */
+  paperPdf(id: string): Promise<ArrayBuffer> {
+    return this.api().paperPdf(id)
+  }
+
+  /** A note's or translation's Markdown. */
+  paperDocument(kind: PaperDocumentKind, name: string): Promise<PaperDocument> {
+    return this.api().paperDocument(kind, name)
+  }
+
   /** Try again now (after waking from sleep, network change, or a click on "reconnect"). */
   reconnectNow(): void {
-    if (!this.config.binding || this.current.phase === 'needs-attention' || this.current.phase === 'connected') return
+    if (!this.config.binding || this.current.phase === 'needs-attention') return
+    if (this.current.phase === 'connected') {
+      // Timers stop while the app sleeps or sits in the background, so "connected" may be out of date:
+      // a live connection answered a ping within the last interval.
+      if (Date.now() - this.lastHeard > STALE_AFTER_MS) this.socket?.close(4101, 'silent')
+      return
+    }
     if (this.retryTimer) clearTimeout(this.retryTimer)
     this.attempt = 0
     this.connect()
@@ -137,12 +258,61 @@ export class CircleClient extends Emitter<ClientEvents> {
       device: { id: paired.deviceId, name: deviceName.trim() },
       boundAt: new Date().toISOString(),
     }
-    await this.platform.secrets.set(CREDENTIAL_KEY, JSON.stringify({ accessToken: paired.token } satisfies DeviceCredential))
-    this.token = paired.token
+    this.transport?.close()
+    this.transport = undefined
+    return this.bind(binding, { accessToken: paired.token })
+  }
+
+  /** What a pairing code says, before using it: where the relay is and the agent's fingerprint to compare. */
+  inspectPairingCode(code: string): { gateway: string; fingerprint: string } {
+    const parsed = decodePairingCode(code)
+    return { gateway: parsed.gateway, fingerprint: fingerprint(parsed.agentKey) }
+  }
+
+  /** Pairs end-to-end with the agent named in a pairing code (plan B) and connects. */
+  async pairE2E(code: string, deviceName: string): Promise<Binding> {
+    let paired
+    try {
+      paired = await E2EClient.pair(code.trim(), { name: deviceName.trim(), platform: this.platform.client.platform, ...(this.platform.relaySocket ? { WebSocket: this.platform.relaySocket } : {}) })
+    } catch (error) {
+      const reason = (error as { code?: string }).code
+      if (reason === 'rejected') throw new Error('配对码不对、已经用过或者过期了，也可能不是这个 agent 的码。')
+      if (reason === 'offline') throw new Error('agent 现在不在线，确认容器在运行后再试。')
+      throw new Error(`连不上中继：${(error as Error).message}`)
+    }
+    const { state } = paired
+    const info = (await paired.client.request('GET', '/v1/info')).json<InfoResponse>()
+    const binding: Binding = {
+      kind: 'self-hosted',
+      baseUrl: state.gateway.replace(/\/+$/, ''),
+      serverId: info.serverId,
+      label: `${new URL(state.gateway).host} · 端到端加密`,
+      device: { id: state.deviceId, name: deviceName.trim() },
+      e2e: { agentId: state.agentId, agentKey: state.agentKey, fingerprint: paired.client.agentFingerprint },
+      boundAt: new Date().toISOString(),
+    }
+    this.transport?.close()
+    this.transport = new E2ETransport(state, this.platform.relaySocket, paired.client)
+    // The gateway credential is not used end to end: the agent's endpoint knows the device by its key.
+    return this.bind(binding, { accessToken: 'e2e', e2e: { deviceSecret: state.deviceSecret, relayToken: state.relayToken } })
+  }
+
+  /** End-to-end bindings: a one-time pairing code (from the agent) for adding another device. */
+  async createPairingCode(): Promise<{ code: string; fingerprint: string; expiresAt: number }> {
+    if (!this.transport) throw new Error('这台设备不是用配对码连接的。')
+    const res = await (await this.transport.ensure()).request('POST', '/e2e/pairing')
+    if (res.status !== 200) throw new Error(`agent 没有给出配对码（HTTP ${res.status}）`)
+    return res.json()
+  }
+
+  private async bind(binding: Binding, credential: DeviceCredential): Promise<Binding> {
+    await this.platform.secrets.set(CREDENTIAL_KEY, JSON.stringify(credential))
+    this.token = credential.accessToken
     this.config = { ...this.config, binding }
     await this.platform.kv.set(CONFIG_KEY, this.config)
     this.timeline = new Timeline()
     this.outbox = []
+    this.clearServerState()
     this.emit('binding', binding)
     this.emit('reset', [])
     this.stopped = false
@@ -163,16 +333,32 @@ export class CircleClient extends Emitter<ClientEvents> {
 
   // ------------------------------------------------------------------ conversation
 
-  /** Sends a message (queued while offline). Returns its client id. */
-  send(text: string): string {
+  /**
+   * Sends a message (queued while offline). `attachments` come from uploadAttachment(), which
+   * needs the server, so a message with files can only be composed while connected; once
+   * uploaded it queues like any other. Returns its client id.
+   */
+  send(text: string, attachments: Attachment[] = []): string {
     const body = text.trim()
-    if (!body) throw new Error('empty message')
+    if (!body && attachments.length === 0) throw new Error('empty message')
+    if (attachments.length > ATTACHMENTS_PER_MESSAGE) throw new Error(`一条消息最多带 ${ATTACHMENTS_PER_MESSAGE} 个附件。`)
     const clientId = randomId()
-    this.outbox.push({ clientId, text: body })
-    this.emit('items', [this.timeline.addPending(clientId, body, Date.now())])
+    const entry: OutboxEntry = attachments.length > 0 ? { clientId, text: body, attachments } : { clientId, text: body }
+    this.outbox.push(entry)
+    this.emit('items', [this.timeline.addPending(clientId, body, Date.now(), attachments)])
     this.scheduleSave()
-    if (this.synced) this.sendFrame({ type: 'user_message', id: clientId, text: body })
+    if (this.synced) this.sendFrame(userMessage(entry))
     return clientId
+  }
+
+  /** Uploads a file to the server; pass the result to send(). */
+  uploadAttachment(data: Uint8Array | ArrayBuffer | Blob, name: string, mimeType: string): Promise<Attachment> {
+    return this.api().uploadAttachment(data, name, mimeType)
+  }
+
+  /** A sent attachment's bytes, e.g. to show an image another device sent. */
+  attachmentData(id: string): Promise<{ data: ArrayBuffer; mimeType: string }> {
+    return this.api().attachment(id)
   }
 
   answer(cardId: string, response: CardResponse): void {
@@ -209,6 +395,145 @@ export class CircleClient extends Emitter<ClientEvents> {
     return this.api().disconnect(id)
   }
 
+  plugins(): Promise<PluginInfo[]> {
+    return this.api().plugins()
+  }
+
+  setPluginEnabled(id: string, enabled: boolean): Promise<PluginInfo> {
+    return this.api().setPluginEnabled(id, enabled)
+  }
+
+  setPluginToolPolicy(id: string, tool: string, policy: ToolPolicy): Promise<PluginInfo> {
+    return this.api().setPluginToolPolicy(id, tool, policy)
+  }
+
+  setPluginKey(id: string, name: string, value: string): Promise<PluginInfo> {
+    return this.api().setPluginKey(id, name, value)
+  }
+
+  deletePluginKey(id: string, name: string): Promise<PluginInfo> {
+    return this.api().deletePluginKey(id, name)
+  }
+
+  // ------------------------------------------------------------------ model settings
+
+  settings(): Promise<SettingsResponse> {
+    return this.api().settings()
+  }
+
+  updateSettings(patch: SettingsPatch): Promise<SettingsResponse> {
+    return this.api().updateSettings(patch)
+  }
+
+  setCredential(name: string, value: string): Promise<CredentialStatus> {
+    return this.api().setCredential(name, value)
+  }
+
+  deleteCredential(name: string): Promise<CredentialStatus> {
+    return this.api().deleteCredential(name)
+  }
+
+  models(): Promise<ModelsResponse> {
+    return this.api().models()
+  }
+
+  // ------------------------------------------------------------------ reminders
+
+  async createReminder(input: ReminderInput): Promise<Reminder> {
+    const created = await this.api().createReminder(input)
+    this.acceptReminder(created)
+    return created
+  }
+
+  /** Applies the change locally right away; rolls it back if the server refuses. */
+  async updateReminder(id: string, patch: ReminderInput): Promise<Reminder> {
+    const before = this.reminderMap.get(id)
+    if (before) this.setReminders(() => this.reminderMap.set(id, applyPatch(before, patch, Date.now())))
+    try {
+      const updated = await this.api().updateReminder(id, patch)
+      this.acceptReminder(updated)
+      return updated
+    } catch (error) {
+      if (before && this.reminderMap.get(id) !== before) this.setReminders(() => this.reminderMap.set(id, before))
+      throw error
+    }
+  }
+
+  async deleteReminder(id: string): Promise<void> {
+    const before = this.reminderMap.get(id)
+    if (before) this.setReminders(() => this.reminderMap.delete(id))
+    try {
+      await this.api().deleteReminder(id)
+    } catch (error) {
+      if (before && (error as ApiError).status !== 404) this.setReminders(() => this.reminderMap.set(id, before))
+      throw error
+    }
+  }
+
+  /** A reminder from the server (frame or answer), unless a newer copy is already here. */
+  private acceptReminder(reminder: Reminder): void {
+    if ((this.reminderVersions.get(reminder.id) ?? -1) > reminder.updatedAt) return
+    this.reminderVersions.set(reminder.id, reminder.updatedAt)
+    this.setReminders(() => this.reminderMap.set(reminder.id, reminder))
+  }
+
+  private setReminders(change: () => void): void {
+    change()
+    this.emit('reminders', this.reminders())
+    this.scheduleSave()
+  }
+
+  /** After `ready`: what the server offers (it may have been updated) and, if it keeps them, the reminders. */
+  private async refreshServerState(): Promise<void> {
+    const api = this.api()
+    try {
+      const info = await api.info()
+      const features = info.features ?? []
+      if (features.join() !== this.featureList.join()) {
+        this.featureList = features
+        this.emit('features', features)
+        this.scheduleSave()
+      }
+      if (features.includes('papers')) void this.refreshPapers()
+      if (!features.includes('reminders')) return
+      const list = await api.reminders()
+      this.reminderVersions.clear()
+      this.setReminders(() => {
+        this.reminderMap.clear()
+        for (const reminder of list) {
+          this.reminderMap.set(reminder.id, reminder)
+          this.reminderVersions.set(reminder.id, reminder.updatedAt)
+        }
+      })
+    } catch {
+      // Offline again or an old server: keep what we have; the next `ready` tries again.
+    }
+  }
+
+  /** Refetches the paper library; changes arriving during a fetch cause one more. */
+  private async refreshPapers(): Promise<void> {
+    if (this.papersFetch) {
+      this.papersFetch.again = true
+      return
+    }
+    this.papersFetch = { again: false }
+    try {
+      do {
+        this.papersFetch.again = false
+        try {
+          this.paperLibrary = await this.api().papers()
+          this.emit('papers', this.paperLibrary)
+          this.scheduleSave()
+        } catch {
+          // Offline or an old server: keep the cached library; the next `ready` tries again.
+          return
+        }
+      } while (this.papersFetch.again)
+    } finally {
+      this.papersFetch = undefined
+    }
+  }
+
   // ------------------------------------------------------------------ connection
 
   private connect(): void {
@@ -220,7 +545,7 @@ export class CircleClient extends Emitter<ClientEvents> {
     const url = `${binding.baseUrl.replace(/^http/, 'ws')}/v1/client`
     let socket: WebSocket
     try {
-      socket = this.platform.openSocket(url, this.token)
+      socket = this.transport ? this.transport.openSocket(url) : this.platform.openSocket(url, this.token)
     } catch (error) {
       return this.retry((error as Error).message)
     }
@@ -293,6 +618,18 @@ export class CircleClient extends Emitter<ClientEvents> {
         return
       case 'user_message_accepted':
         return this.confirmed(message.id)
+      case 'reminder':
+        return this.acceptReminder(message.reminder)
+      case 'reminder_deleted':
+        this.reminderVersions.delete(message.id)
+        if (this.reminderMap.has(message.id)) this.setReminders(() => this.reminderMap.delete(message.id))
+        return
+      case 'settings':
+        this.emit('settings', message.settings)
+        return
+      case 'papers_changed':
+        void this.refreshPapers()
+        return
       case 'error':
         this.emit('toast', { level: 'error', text: errorText(message.code, message.message) })
         return
@@ -309,6 +646,7 @@ export class CircleClient extends Emitter<ClientEvents> {
       // The server's data was reset: what we cached belongs to a conversation that no longer exists.
       this.timeline.clear()
       this.outbox = []
+      this.clearServerState()
       this.config = { ...this.config, binding: { ...binding, serverId: message.serverId } }
       await this.platform.kv.set(CONFIG_KEY, this.config)
       this.emit('binding', this.config.binding)
@@ -337,8 +675,9 @@ export class CircleClient extends Emitter<ClientEvents> {
     else if (changed.length > 0) this.emit('items', changed)
     this.synced = true
     // Messages typed while offline (or not yet confirmed): the gateway ignores ids it already has.
-    for (const entry of this.outbox) this.sendFrame({ type: 'user_message', id: entry.clientId, text: entry.text })
+    for (const entry of this.outbox) this.sendFrame(userMessage(entry))
     this.scheduleSave()
+    void this.refreshServerState()
   }
 
   private confirmed(clientId: string): void {
@@ -370,12 +709,15 @@ export class CircleClient extends Emitter<ClientEvents> {
     if (this.retryTimer) clearTimeout(this.retryTimer)
     if (this.saveTimer) clearTimeout(this.saveTimer)
     this.token = undefined
+    this.transport?.close()
+    this.transport = undefined
     this.config = { ...this.config, binding: null }
     await this.platform.kv.set(CONFIG_KEY, this.config)
     await this.platform.secrets.delete(CREDENTIAL_KEY)
     if (serverId) await this.platform.cache.delete(cacheKey(serverId))
     this.timeline = new Timeline()
     this.outbox = []
+    this.clearServerState()
     this.emit('binding', null)
     this.emit('reset', [])
     this.setStatus({ phase: 'setup' })
@@ -386,7 +728,7 @@ export class CircleClient extends Emitter<ClientEvents> {
   private api(): GatewayApi {
     const binding = this.config.binding
     if (!binding) throw new Error('not set up')
-    return new GatewayApi(binding.baseUrl, this.token, this.platform.fetch)
+    return new GatewayApi(binding.baseUrl, this.token, this.transport?.fetch ?? this.platform.fetch)
   }
 
   private sendFrame(message: ClientMessage): void {
@@ -426,10 +768,28 @@ export class CircleClient extends Emitter<ClientEvents> {
     this.emit('status', status)
   }
 
+  private clearServerState(): void {
+    this.reminderMap.clear()
+    this.reminderVersions.clear()
+    this.featureList = []
+    this.paperLibrary = { papers: [], documents: [] }
+    this.emit('reminders', [])
+    this.emit('features', [])
+    this.emit('papers', this.paperLibrary)
+  }
+
   private async loadCache(serverId: string): Promise<void> {
-    const cached = await this.platform.cache.get<{ timeline: TimelineSnapshot; outbox: OutboxEntry[] }>(cacheKey(serverId))
+    const cached = await this.platform.cache.get<CacheEntry>(cacheKey(serverId))
     this.timeline = new Timeline(cached?.timeline)
     this.outbox = Array.isArray(cached?.outbox) ? cached.outbox : []
+    this.featureList = Array.isArray(cached?.features) ? cached.features : []
+    this.reminderMap.clear()
+    this.reminderVersions.clear()
+    for (const reminder of Array.isArray(cached?.reminders) ? cached.reminders : []) this.reminderMap.set(reminder.id, reminder)
+    this.paperLibrary = Array.isArray(cached?.papers?.papers) && Array.isArray(cached?.papers?.documents) ? cached.papers : { papers: [], documents: [] }
+    this.emit('features', this.featureList)
+    this.emit('reminders', this.reminders())
+    this.emit('papers', this.paperLibrary)
   }
 
   private scheduleSave(): void {
@@ -442,11 +802,50 @@ export class CircleClient extends Emitter<ClientEvents> {
     this.saveTimer = undefined
     const serverId = this.config.binding?.serverId
     if (!serverId) return
-    void this.platform.cache.set(cacheKey(serverId), { timeline: this.timeline.snapshot(), outbox: this.outbox })
+    const entry: CacheEntry = { timeline: this.timeline.snapshot(), outbox: this.outbox, features: this.featureList, reminders: this.reminders(), papers: this.paperLibrary }
+    void this.platform.cache.set(cacheKey(serverId), entry)
   }
 }
 
 const cacheKey = (serverId: string) => `history/${serverId}`
+
+interface CacheEntry {
+  timeline: TimelineSnapshot
+  outbox: OutboxEntry[]
+  features?: Feature[]
+  reminders?: Reminder[]
+  papers?: PapersResponse
+}
+
+/** What the server will make of a patch (see the gateway's reminders.ts), to show it before it answers. */
+export function applyPatch(reminder: Reminder, patch: ReminderInput, now: number): Reminder {
+  const next: Reminder = { ...reminder, updatedAt: now }
+  const set = <K extends 'notes' | 'dueDate' | 'dueAt' | 'completedAt'>(key: K, value: Reminder[K] | null | undefined) => {
+    if (value === null || value === undefined) delete next[key]
+    else next[key] = value
+  }
+  if (patch.title !== undefined) next.title = patch.title
+  if (patch.notes !== undefined) set('notes', patch.notes)
+  if (patch.dueDate !== undefined) {
+    set('dueDate', patch.dueDate)
+    if (patch.dueDate !== null) delete next.dueAt
+  }
+  if (patch.dueAt !== undefined) {
+    set('dueAt', patch.dueAt)
+    if (patch.dueAt !== null) delete next.dueDate
+  }
+  if (next.dueAt !== reminder.dueAt) delete next.firedAt
+  if (patch.completed !== undefined && patch.completed !== reminder.completed) {
+    next.completed = patch.completed
+    set('completedAt', patch.completed ? now : undefined)
+  }
+  return next
+}
+
+function userMessage(entry: OutboxEntry): ClientMessage {
+  const ids = (entry.attachments ?? []).map(a => a.id)
+  return ids.length > 0 ? { type: 'user_message', id: entry.clientId, text: entry.text, attachments: ids } : { type: 'user_message', id: entry.clientId, text: entry.text }
+}
 
 function randomId(): string {
   return globalThis.crypto.randomUUID()
@@ -460,6 +859,8 @@ function errorText(code: string, message: string): string {
       return `agent 现在不可用：${message}`
     case 'bad_response':
       return `回答不完整：${message}`
+    case 'unknown_attachment':
+      return '附件在服务器上找不到了，请重新添加后再发。'
     default:
       return message
   }
@@ -472,5 +873,17 @@ function parseCredential(raw: string | undefined): DeviceCredential | undefined 
     return typeof value?.accessToken === 'string' ? value : undefined
   } catch {
     return undefined
+  }
+}
+
+function deviceState(binding: Binding, secret: NonNullable<DeviceCredential['e2e']>): DeviceState {
+  return {
+    v: 1,
+    gateway: binding.baseUrl,
+    agentId: binding.e2e!.agentId,
+    agentKey: binding.e2e!.agentKey,
+    deviceSecret: secret.deviceSecret,
+    relayToken: secret.relayToken,
+    deviceId: binding.device.id,
   }
 }

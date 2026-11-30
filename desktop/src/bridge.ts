@@ -1,0 +1,191 @@
+// The only way the UI talks to the platform. The Tauri shell (shell.ts) implements it on top
+// of @circle/client-core; another shell (a browser build, mobile) only has to provide the same
+// shape. Components import `api` and never touch Tauri or core directly.
+import type {
+  Attachment,
+  Binding,
+  CardResponse,
+  ConnectionStatus,
+  ConnectorInfo,
+  ConnectorTool,
+  PluginInfo,
+  PluginKey,
+  ConnectResponse,
+  CredentialStatus,
+  CustomProvider,
+  DeviceInfo,
+  Feature,
+  InfoResponse,
+  ModelInfo,
+  ModelSettings,
+  ModelsResponse,
+  Paper,
+  PaperDocument,
+  PaperDocumentInfo,
+  PaperDocumentKind,
+  PapersResponse,
+  ProviderInfo,
+  ReasoningEffort,
+  Reminder,
+  ReminderInput,
+  CredentialAnswer,
+  CredentialAnswerResponse,
+  CredentialCard,
+  SecretInfo,
+  SecretInput,
+  SecretPolicy,
+  BrowserViewMessage,
+  SettingsPatch,
+  SettingsResponse,
+  TimelineItem,
+  ToolPolicy,
+} from '@circle/client-core'
+
+export type {
+  Attachment,
+  Binding,
+  CardResponse,
+  ConnectionStatus,
+  ConnectorInfo,
+  ConnectorTool,
+  PluginInfo,
+  PluginKey,
+  CredentialStatus,
+  CustomProvider,
+  DeviceInfo,
+  Feature,
+  InfoResponse,
+  ModelInfo,
+  ModelSettings,
+  ModelsResponse,
+  Paper,
+  PaperDocument,
+  PaperDocumentInfo,
+  PaperDocumentKind,
+  PapersResponse,
+  ProviderInfo,
+  ReasoningEffort,
+  Reminder,
+  ReminderInput,
+  CredentialAnswer,
+  CredentialAnswerResponse,
+  CredentialCard,
+  SecretInfo,
+  SecretInput,
+  SecretPolicy,
+  BrowserViewMessage,
+  SettingsPatch,
+  SettingsResponse,
+  TimelineItem,
+  ToolPolicy,
+}
+
+export interface AppState {
+  status: ConnectionStatus
+  binding: Binding | null
+  items: TimelineItem[]
+  defaults: { address: string; deviceName: string }
+  /** The server's optional features (they pick the sidebar's panels). */
+  features: Feature[]
+  reminders: Reminder[]
+  /** The agent's paper library (the 文献 panel). */
+  papers: PapersResponse
+}
+
+export interface Toast {
+  level: 'info' | 'warning' | 'error'
+  text: string
+}
+
+type Unsubscribe = () => void
+
+/** A tab in the platform's own tab bar (iOS: a native Liquid Glass bar over the page). */
+export interface NativeTab {
+  id: string
+  label: string
+  /** SF Symbol name. */
+  symbol: string
+  badge?: number
+  /** Fires `select` without becoming the selected tab (e.g. settings, which opens a dialog). */
+  action?: boolean
+}
+
+/** The platform draws the panel switcher itself; the page hides its CSS bar while this works. */
+export interface NativeTabs {
+  /** An empty list removes the bar. Rejects if the platform cannot show it. */
+  set(tabs: NativeTab[], selected: string): Promise<void>
+  onSelect(callback: (id: string) => void): Unsubscribe
+}
+
+export interface CircleBridge {
+  platform: string
+  /** Present where the platform has a native tab bar (iOS). */
+  nativeTabs?: NativeTabs
+  state(): Promise<AppState>
+  probe(address: string): Promise<{ baseUrl: string; info: InfoResponse; insecure: boolean }>
+  pair(address: string, code: string, name: string): Promise<AppState>
+  /** Plan B: what a circle://pair code says (relay, agent fingerprint), before using it. */
+  inspectPairingCode(code: string): Promise<{ gateway: string; fingerprint: string }>
+  /** Plan B: pair end-to-end through the relay with a code from the agent. */
+  pairE2E(code: string, name: string): Promise<AppState>
+  /** Plan B: a one-time code for adding another device. */
+  pairingCode(): Promise<{ code: string; fingerprint: string; expiresAt: number }>
+  send(text: string, attachments: Attachment[]): Promise<string>
+  upload(data: ArrayBuffer, name: string, type: string): Promise<Attachment>
+  attachment(id: string): Promise<{ data: ArrayBuffer; mimeType: string }>
+  saveAttachment(id: string, name: string): Promise<boolean>
+  answer(cardId: string, response: CardResponse): Promise<void>
+  abort(): Promise<void>
+  devices(): Promise<DeviceInfo[]>
+  revoke(id: string): Promise<void>
+  connectors(): Promise<ConnectorInfo[]>
+  connect(id: string): Promise<ConnectResponse>
+  disconnect(id: string): Promise<void>
+  setToolPolicy(id: string, tool: string, policy: ToolPolicy): Promise<ConnectorInfo>
+  plugins(): Promise<PluginInfo[]>
+  setPluginEnabled(id: string, enabled: boolean): Promise<PluginInfo>
+  setPluginToolPolicy(id: string, tool: string, policy: ToolPolicy): Promise<PluginInfo>
+  setPluginKey(id: string, name: string, value: string): Promise<PluginInfo>
+  deletePluginKey(id: string, name: string): Promise<PluginInfo>
+  createReminder(input: ReminderInput): Promise<Reminder>
+  updateReminder(id: string, patch: ReminderInput): Promise<Reminder>
+  deleteReminder(id: string): Promise<void>
+  settings(): Promise<SettingsResponse>
+  updateSettings(patch: SettingsPatch): Promise<SettingsResponse>
+  setCredential(name: string, value: string): Promise<CredentialStatus>
+  deleteCredential(name: string): Promise<CredentialStatus>
+  models(): Promise<ModelsResponse>
+  /** Site credentials (feature "secrets"); values go in, never come back. */
+  secrets(): Promise<SecretInfo[]>
+  createSecret(input: SecretInput): Promise<SecretInfo>
+  setSecret(id: string, input: SecretInput): Promise<SecretInfo>
+  deleteSecret(id: string): Promise<void>
+  /** Answers a credential card: the login goes to the agent's browserd, the card closes with its handle. */
+  answerCredential(cardId: string, answer: CredentialAnswer): Promise<CredentialAnswerResponse>
+  /** The agent's browser, live (feature "browser"), until the returned function is called. */
+  watchBrowser(onMessage: (message: BrowserViewMessage) => void, onClose: () => void): Unsubscribe
+  paperPdf(id: string): Promise<ArrayBuffer>
+  paperDocument(kind: PaperDocumentKind, name: string): Promise<PaperDocument>
+  signOut(): Promise<AppState>
+  reconnect(): Promise<void>
+  onStatus(callback: (status: ConnectionStatus) => void): Unsubscribe
+  onItems(callback: (items: TimelineItem[]) => void): Unsubscribe
+  onReset(callback: (items: TimelineItem[]) => void): Unsubscribe
+  onToast(callback: (toast: Toast) => void): Unsubscribe
+  onBinding(callback: (binding: Binding | null) => void): Unsubscribe
+  onFeatures(callback: (features: Feature[]) => void): Unsubscribe
+  onReminders(callback: (reminders: Reminder[]) => void): Unsubscribe
+  /** Model settings changed on the server (another device, a config import, a rollback). */
+  onSettings(callback: (settings: ModelSettings & { lastError?: string }) => void): Unsubscribe
+  onPapers(callback: (papers: PapersResponse) => void): Unsubscribe
+}
+
+/** Set once at startup by installBridge(), before the UI renders. */
+export let api: CircleBridge
+
+export function installBridge(bridge: CircleBridge): void {
+  api = bridge
+}
+
+/** The message of an error (Tauri commands reject with plain strings). */
+export const cleanError = (error: unknown): string => String((error as Error)?.message ?? error).replace(/^Error: /, '')

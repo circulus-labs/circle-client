@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- Circle app icon: the relief disc (D1, light #B5B5B1 / shadow #1C1C1E) on a white tile. -->
+  <defs>
+    <filter id="lift" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#000" flood-opacity="0.16"/>
+    </filter>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="#FFFFFF" stroke="#E4E4E0" stroke-width="2" filter="url(#lift)"/>
+  <g transform="translate(512 512) scale(5.84) translate(-60 -60)">
+    <path d="M35.72 89.23 A38 38 0 1 0 89.23 35.72 A38 38 0 0 1 35.72 89.23 Z" fill="#1C1C1E"/>
+    <path d="M89.23 35.72 A38 38 0 1 0 35.72 89.23 A38 38 0 0 1 89.23 35.72 Z" fill="#B5B5B1"/>
+  </g>
+</svg>

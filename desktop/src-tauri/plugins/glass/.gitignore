@@ -1,0 +1,3 @@
+# Copied in by the tauri-plugin build (the Tauri Swift API the iOS package depends on).
+/.tauri
+/target

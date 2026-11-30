@@ -1,0 +1,151 @@
+# Builds the desktop installers (Tauri) and publishes them as a GitHub Release.
+#
+#   Actions tab -> "Release desktop" -> Run workflow (on main)  ->  Release "desktop-v<version>"
+#
+# The version is desktop/package.json's; bump it first (a version is released once). With a suffix
+# (0.1.0-beta.1) the release is marked as a pre-release. By hand only: not every merge to main is
+# a release, and the macOS runners are expensive.
+#
+# core links @circle/protocol and @circle/e2e from the sibling circle-gateway repo, so the job checks
+# that out next to this one. Both repos are private: the CIRCLE_GATEWAY_READ_TOKEN secret must be a
+# fine-grained token with read access to circulus-labs/circle-gateway (Contents: Read-only).
+#
+# The installers are not signed with a paid certificate yet (macOS: ad-hoc signature, no
+# notarization; Windows: unsigned), so the first launch needs a manual "open anyway".
+name: Release desktop
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-desktop
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: desktop/package.json
+          sparse-checkout-cone-mode: false
+      - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./desktop/package.json').version")
+          if gh release view "desktop-v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::desktop-v$version is already released: bump desktop/package.json"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macos-arm64
+            os: macos-latest
+            target: aarch64-apple-darwin
+            bundles: dmg
+            files: circle-client/desktop/src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
+          - name: macos-x64
+            os: macos-latest
+            target: x86_64-apple-darwin
+            bundles: dmg
+            files: circle-client/desktop/src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*.dmg
+          - name: windows-x64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            bundles: nsis
+            files: circle-client/desktop/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe
+          - name: linux-x64
+            os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            bundles: appimage,deb
+            files: |
+              circle-client/desktop/src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/appimage/*.AppImage
+              circle-client/desktop/src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/deb/*.deb
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: circle-client
+      - uses: actions/checkout@v4
+        with:
+          repository: circulus-labs/circle-gateway
+          ref: main
+          path: circle-gateway
+          token: ${{ secrets.CIRCLE_GATEWAY_READ_TOKEN }}
+
+      - name: Linux build dependencies (WebKitGTK, D-Bus for the keychain)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libdbus-1-dev pkg-config
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: circle-client/desktop/src-tauri -> target
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Build @circle/protocol and @circle/e2e (circle-gateway)
+        working-directory: circle-gateway
+        run: |
+          pnpm install --frozen-lockfile --filter @circle/protocol --filter @circle/e2e
+          pnpm --filter @circle/protocol --filter @circle/e2e build
+      - name: Build @circle/client-core
+        working-directory: circle-client/core
+        run: pnpm install --frozen-lockfile && pnpm build
+      - name: Type-check and build the installers
+        working-directory: circle-client/desktop
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm test
+          pnpm tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --config "{\"version\":\"$VERSION\"}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installers-${{ matrix.name }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error
+
+  release:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: installers
+          merge-multiple: true
+      - name: Publish the release
+        # Notes list the PRs merged since the previous release.
+        run: |
+          gh release create "desktop-v$VERSION" installers/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Circle 桌面端 $VERSION" \
+            $(case "$VERSION" in *-*) echo --prerelease ;; esac) \
+            --generate-notes
