@@ -1,10 +1,13 @@
-# Builds the desktop installers (Tauri) and publishes them as a GitHub Release whenever main changes.
+# Builds the desktop installers (Tauri) and publishes them as a GitHub Release.
 #
-#   push to main (desktop/, core/ or this file)  ->  Release "desktop-v<major.minor>.<run number>"
-#   Actions tab -> "Release desktop" -> Run workflow  ->  the same, by hand
+#   Actions tab -> "Release desktop" -> Run workflow (on main)  ->  Release "desktop-v<version>"
 #
-# core links @circle/protocol from the sibling circle-gateway repo, so the job checks that out
-# next to this one. Both repos are private: the CIRCLE_GATEWAY_READ_TOKEN secret must be a
+# The version is desktop/package.json's; bump it first (a version is released once). With a suffix
+# (0.1.0-beta.1) the release is marked as a pre-release. By hand only: not every merge to main is
+# a release, and the macOS runners are expensive.
+#
+# core links @circle/protocol and @circle/e2e from the sibling circle-gateway repo, so the job checks
+# that out next to this one. Both repos are private: the CIRCLE_GATEWAY_READ_TOKEN secret must be a
 # fine-grained token with read access to circulus-labs/circle-gateway (Contents: Read-only).
 #
 # The installers are not signed with a paid certificate yet (macOS: ad-hoc signature, no
@@ -12,12 +15,6 @@
 name: Release desktop
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'desktop/**'
-      - 'core/**'
-      - '.github/workflows/release-desktop.yml'
   workflow_dispatch:
 
 permissions:
@@ -36,11 +33,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           sparse-checkout: desktop/package.json
+          sparse-checkout-cone-mode: false
       - id: v
-        # major.minor come from desktop/package.json; the patch is the workflow run number.
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          base=$(node -p "require('./desktop/package.json').version.split('.').slice(0, 2).join('.')")
-          echo "version=${base}.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          version=$(node -p "require('./desktop/package.json').version")
+          if gh release view "desktop-v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::desktop-v$version is already released: bump desktop/package.json"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
   build:
     needs: version
@@ -105,11 +108,11 @@ jobs:
         with:
           node-version: 24
 
-      - name: Build @circle/protocol (circle-gateway)
+      - name: Build @circle/protocol and @circle/e2e (circle-gateway)
         working-directory: circle-gateway
         run: |
-          pnpm install --frozen-lockfile --filter @circle/protocol
-          pnpm --filter @circle/protocol build
+          pnpm install --frozen-lockfile --filter @circle/protocol --filter @circle/e2e
+          pnpm --filter @circle/protocol --filter @circle/e2e build
       - name: Build @circle/client-core
         working-directory: circle-client/core
         run: pnpm install --frozen-lockfile && pnpm build
@@ -144,4 +147,5 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "Circle 桌面端 $VERSION" \
+            $(case "$VERSION" in *-*) echo --prerelease ;; esac) \
             --generate-notes
