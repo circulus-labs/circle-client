@@ -4,7 +4,7 @@ Circle 的客户端。和自己的 agent 端到端加密地通信，中继看不
 
 ## 运行
 
-先按 [circle-gateway 的 README](../circle-gateway/README.md#部署和运行) 启动中继和 agent。桌面端从源码运行（需要 Node.js 24.9 或更高、pnpm 10、Rust），circle-gateway 要在旁边，两个仓库都用 **`dev`** 分支：
+先按 [circle-gateway 的 README](../circle-gateway/README.md#部署和运行) 启动中继和 agent。桌面端从源码运行（需要 Node.js 24.9 或更高、pnpm 10、Rust），circle-gateway 要在旁边，两个仓库用同一个分支（`main` 是发布过的版本，`dev` 是开发中的）：
 
 ```bash
 cd ../circle-gateway && pnpm install && pnpm build

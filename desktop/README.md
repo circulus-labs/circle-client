@@ -4,7 +4,7 @@
 
 ## 运行
 
-需要 Node.js 24.9 或更高、pnpm 10、Rust（`rustup` 装的 stable），以及跑起来的中继和 agent（见 [circle-gateway 的 README](../../circle-gateway/README.md#部署和运行)）。circle-gateway 和 circle-client 放在同一个目录下，都用 **`dev`** 分支。Linux 还要 WebKitGTK 等系统库，见 [Tauri 的说明](https://v2.tauri.app/start/prerequisites/)。
+需要 Node.js 24.9 或更高、pnpm 10、Rust（`rustup` 装的 stable），以及跑起来的中继和 agent（见 [circle-gateway 的 README](../../circle-gateway/README.md#部署和运行)）。circle-gateway 和 circle-client 放在同一个目录下，用同一个分支（`main` 是发布过的版本，`dev` 是开发中的）。Linux 还要 WebKitGTK 等系统库，见 [Tauri 的说明](https://v2.tauri.app/start/prerequisites/)。
 
 core 通过本地链接用 circle-gateway 里的 `@circle/protocol` 和 `@circle/e2e`，所以先按顺序构建：
 
@@ -97,9 +97,15 @@ pnpm dist        # 当前系统的安装包，在 src-tauri/target/release/bundl
 | Windows | `Circle_<版本>_x64-setup.exe`（NSIS，装在当前用户下） | 没签 |
 | Linux | `.AppImage`、`.deb` | — |
 
-**自动发布**：`.github/workflows/release-desktop.yml`。每次 main 上有 `desktop/`、`core/` 或这个文件的改动（也就是 dev 合并进 main 时），在 macOS（arm64、x64）、Windows、Linux 上打包，然后建一个 GitHub Release，tag 是 `desktop-v<主版本.次版本>.<运行序号>`（主次版本取自 `package.json`），说明里自动列出上次发布以来合并的 PR。也可以在 Actions 页面手动运行。
+**版本号**：写在 `desktop/package.json`，用语义化版本（SemVer）`主版本.次版本.修订号-预发布`。`0.x` 表示还不稳定；`-beta.1`、`-beta.2` 是同一个版本的测试版，正式版去掉后缀，顺序是 `0.1.0-beta.1` < `0.1.0-beta.2` < `0.1.0` < `0.1.1`（修 bug）< `0.2.0`（加功能）。一个版本号只发布一次。`tauri.conf.json` 和 iOS 工程里保持纯数字（iOS 不认后缀），打包发布时再传进去：
 
-CI 要能读 circle-gateway（core 依赖它的 `@circle/protocol`）：在 circle-client 的 Settings → Secrets and variables → Actions 里加 `CIRCLE_GATEWAY_READ_TOKEN`，值是一个只对 `circulus-labs/circle-gateway` 有 Contents 只读权限的 fine-grained token。
+```bash
+pnpm tauri build --bundles dmg --config "{\"version\":\"$(node -p "require('./package.json').version")\"}"
+```
+
+**发布**：先改 `package.json` 的版本号，合进 main，然后在 Actions 页面手动运行 `.github/workflows/release-desktop.yml`（Release desktop）。它在 macOS（arm64、x64）、Windows、Linux 上打包，建一个 GitHub Release，tag 是 `desktop-v<版本>`，有后缀的标成预发布。合并进 main 不会自动发布。**这个流程还没有在 GitHub 上跑过**，要先加下面的密钥；`0.1.0-beta.1` 是在本机打包、手动发布的，只有 macOS arm64。
+
+CI 要能读 circle-gateway（core 依赖它的 `@circle/protocol` 和 `@circle/e2e`）：在 circle-client 的 Settings → Secrets and variables → Actions 里加 `CIRCLE_GATEWAY_READ_TOKEN`，值是一个只对 `circulus-labs/circle-gateway` 有 Contents 只读权限的 fine-grained token。
 
 **第一次打开没签名的安装包**：
 - macOS：打开时提示无法验证开发者，到「系统设置 → 隐私与安全性」里点「仍要打开」；如果提示"已损坏"，运行 `xattr -cr /Applications/Circle.app`
@@ -130,7 +136,6 @@ pnpm tauri ios build          # 打包（真机要先配签名团队）
 - 安装包没有签名，第一次打开要手动放行；没有自动更新，新版本要去 Releases 下载
 - 只支持连接自部署的中继（或 v1 网关）
 - 端到端模式下没有 Gmail 授权
-- 重启中继后见过断了线却没发现、不自动重连的情况（2026-11-30，原因还没查），退出重开即可
 - 附件要连着 agent 才能添加（加进来就上传）；不能直接拖文件夹
 - 点通知只会弹出通知本身，不会自动把窗口切到前台（桌面端的通知插件不支持点击回调）
 - iOS 还在做（见上面的 iOS 一节），Android 还没开始；手机休眠时的推送（APNs / FCM）也要等移动端
