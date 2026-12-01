@@ -1,6 +1,6 @@
 // Settings dialog: a left nav and one pane at a time.
 import { useEffect, useRef, useState } from 'react'
-import type { Binding, Feature } from '../bridge'
+import type { Account, Binding, Feature } from '../bridge'
 import { CloseIcon, BackIcon, NavIcons } from '../icons'
 import { Connectors, type ConnectorsHead } from './Connectors'
 import { Models } from './Models'
@@ -19,7 +19,23 @@ const PANES: Array<{ id: Pane; title: string; feature?: Feature }> = [
   { id: 'devices', title: '设备' },
 ]
 
-export function Settings({ open, binding, features, onClose, onSignOut }: { open: boolean; binding: Binding; features: readonly Feature[]; onClose: () => void; onSignOut: () => void }) {
+export function Settings({
+  open,
+  binding,
+  features,
+  account,
+  accountServer,
+  onClose,
+  onSignOut,
+}: {
+  open: boolean
+  binding: Binding
+  features: readonly Feature[]
+  account: Account | null
+  accountServer: string
+  onClose: () => void
+  onSignOut: () => void
+}) {
   const ref = useRef<HTMLDialogElement>(null)
   const [pane, setPane] = useState<Pane>('general')
   // The connectors and plugins panes can open one item's page; each reports its title and a way back.
@@ -74,7 +90,7 @@ export function Settings({ open, binding, features, onClose, onSignOut }: { open
             <CloseIcon />
           </button>
         </header>
-        {open && pane === 'general' && <General binding={binding} />}
+        {open && pane === 'general' && <General binding={binding} account={account} accountServer={accountServer} />}
         {open && pane === 'models' && <Models active />}
         {/* Always mounted, so a pending authorization keeps polling while you look elsewhere. */}
         <Connectors active={open && pane === 'connectors'} onHead={setHead} />

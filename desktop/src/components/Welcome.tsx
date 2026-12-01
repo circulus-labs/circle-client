@@ -1,19 +1,32 @@
-// First-time setup. Two ways in:
+// First-time setup. Ways in:
 // - end-to-end encrypted (plan B): a circle://pair code from the agent; the relay in between
 //   cannot read anything. The code's agent fingerprint is shown before connecting.
 // - a self-hosted gateway: server address (checked as you go), setup code, device name.
+// - a Circle account (circle-server): sign in or register. Reaching your agent through the account
+//   needs the hosted gateway (hosted.md M2/M3), so for now pairing still uses a code.
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { api, cleanError, type AppState, type ConnectionStatus } from '../bridge'
+import { api, cleanError, type Account, type AppState, type ConnectionStatus } from '../bridge'
 import { Logo } from '../icons'
+import { AccountCard, AccountForms } from './Account'
 
-export function Welcome({ status, defaults, onPaired }: { status: ConnectionStatus; defaults: AppState['defaults']; onPaired: (next: AppState) => void }) {
+export function Welcome({
+  status,
+  defaults,
+  account,
+  onPaired,
+}: {
+  status: ConnectionStatus
+  defaults: AppState['defaults']
+  account: Account | null
+  onPaired: (next: AppState) => void
+}) {
   const [address, setAddress] = useState(defaults.address)
   const [code, setCode] = useState('')
   const [name, setName] = useState(defaults.deviceName)
   const [probe, setProbe] = useState<{ cls: string; text: string }>({ cls: '', text: '' })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [mode, setMode] = useState<'e2e' | 'gateway'>('e2e')
+  const [mode, setMode] = useState<'e2e' | 'gateway' | 'account'>('e2e')
   const [pairing, setPairing] = useState('')
   const [inspected, setInspected] = useState<{ cls: string; text: string }>({ cls: '', text: '' })
 
@@ -75,20 +88,42 @@ export function Welcome({ status, defaults, onPaired }: { status: ConnectionStat
         <Logo className="empty-logo" />
         <h1>欢迎使用 Circle</h1>
         <p className="muted">连上你的 Circle 服务器，就能和自己的 agent 对话。</p>
+        {account && mode !== 'account' && (
+          <p className="muted small account-line">
+            Circle 账号：{account.user.email}
+          </p>
+        )}
         {status.phase === 'needs-attention' && <div className="attention">{status.detail ?? '需要重新配对。'}</div>}
 
-        <div className="choice-row">
+        <div className="choice-row three">
           <button className={`choice${mode === 'e2e' ? ' selected' : ''}`} type="button" onClick={() => setMode('e2e')}>
             <span className="choice-title">端到端加密</span>
             <span className="choice-sub">用 agent 给的配对码，中继看不到内容</span>
           </button>
           <button className={`choice${mode === 'gateway' ? ' selected' : ''}`} type="button" onClick={() => setMode('gateway')}>
-            <span className="choice-title">连接自己部署的 Circle</span>
+            <span className="choice-title">自己部署的 Circle</span>
             <span className="choice-sub">docker compose 起的服务器，用设置码</span>
+          </button>
+          <button className={`choice${mode === 'account' ? ' selected' : ''}`} type="button" onClick={() => setMode('account')}>
+            <span className="choice-title">Circle 账号</span>
+            <span className="choice-sub">{account ? account.user.email : '登录或注册'}</span>
           </button>
         </div>
 
-        {mode === 'e2e' ? (
+        {mode === 'account' ? (
+          account ? (
+            <AccountCard account={account}>
+              <p className="account-next">
+                已经登录。用账号直接连上自己的 agent 还在开发中（要等网关支持账号）；现在先用 agent 给的配对码连接，账号会保留在这台设备上。
+              </p>
+              <button type="button" className="primary wide" onClick={() => setMode('e2e')}>
+                用配对码连接 agent
+              </button>
+            </AccountCard>
+          ) : (
+            <AccountForms defaultServer={defaults.accountServer} />
+          )
+        ) : mode === 'e2e' ? (
           <form className="setup" autoComplete="off" onSubmit={submit}>
             <label>
               配对码

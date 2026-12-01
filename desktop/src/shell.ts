@@ -5,7 +5,7 @@
 // send `Authorization: Bearer` like the other native clients).
 //
 // Another shell (a browser build, mobile) implements the same CircleBridge.
-import { CircleClient, type Platform, type TimelineItem } from '@circle/client-core'
+import { AccountClient, CircleClient, type Platform, type TimelineItem } from '@circle/client-core'
 import { addPluginListener, Channel, invoke } from '@tauri-apps/api/core'
 import { fetch as nativeFetch } from '@tauri-apps/plugin-http'
 import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification'
@@ -164,12 +164,18 @@ export async function createShell(): Promise<CircleBridge> {
     client: { name: 'circle-desktop', version: info.version, platform: info.platform === 'macos' ? 'macos' : info.platform },
   }
   const client = new CircleClient(platform)
+  const account = new AccountClient(platform)
+  await account.start()
+  // circle-server's address: the last one used; locally it runs on :8000 (circle-server README).
+  let accountServer = (await account.lastServer()) ?? 'http://127.0.0.1:8000'
+  account.on('account', a => void (a && (accountServer = a.server)))
 
   const state = (): AppState => ({
     status: client.status,
     binding: client.binding,
     items: client.items(),
-    defaults: { address: info.defaultAddress, deviceName: info.defaultDeviceName },
+    defaults: { address: info.defaultAddress, deviceName: info.defaultDeviceName, accountServer },
+    account: account.account,
     features: client.features(),
     reminders: client.reminders(),
     papers: client.papers(),
@@ -308,6 +314,13 @@ export async function createShell(): Promise<CircleBridge> {
       await client.signOut()
       return state()
     },
+    accountRegister: (server, email, password, invite) => account.register(server, email, password, invite),
+    accountVerify: code => account.verify(code),
+    accountLogin: (server, email, password) => account.login(server, email, password),
+    accountProfile: () => account.profile(),
+    accountLogout: () => account.logout(),
+    accountLogoutAll: () => account.logoutAll(),
+    onAccount: callback => account.on('account', callback),
     reconnect: async () => client.reconnectNow(),
     onStatus: callback => client.on('status', callback),
     onItems: callback => client.on('items', callback),
