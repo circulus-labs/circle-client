@@ -80,6 +80,7 @@ fn valid_runtime(dir: &Path) -> bool {
 }
 
 fn find_agent_runtime<R: Runtime>(app: &AppHandle<R>) -> Option<PathBuf> {
+    #[cfg(debug_assertions)]
     if let Ok(override_dir) = std::env::var("CIRCLE_AGENT_RUNTIME_DIR") {
         let p = PathBuf::from(override_dir);
         if valid_runtime(&p) {
@@ -92,6 +93,8 @@ fn find_agent_runtime<R: Runtime>(app: &AppHandle<R>) -> Option<PathBuf> {
             return Some(bundled);
         }
     }
+    // Development only: a shipped app runs nothing but the runtime inside its own bundle.
+    #[cfg(debug_assertions)]
     if let Ok(exe) = std::env::current_exe() {
         for ancestor in exe.ancestors().take(8) {
             let candidate = ancestor.join("circle-agent").join("dist-macos").join("agent-runtime");
@@ -147,6 +150,7 @@ fn spawn_agent_runner(runtime_dir: &Path, state_dir: &Path) -> Result<(), String
 #[serde(rename_all = "camelCase")]
 struct BootstrapInput {
     user_id: String,
+    server: String,
     agent_id: String,
     relay_url: String,
     relay_public_url: String,
@@ -171,17 +175,9 @@ async fn bootstrap_local_agent<R: Runtime>(app: AppHandle<R>, input: BootstrapIn
     set_mode(&state_dir, 0o700);
 
     let enrollment_file = state_dir.join("agent-enrollment.json");
-    let previous_agent = fs::read(&enrollment_file)
-        .ok()
-        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
-        .and_then(|v| v.get("agentId").and_then(|s| s.as_str()).map(|s| s.to_string()));
-
-    if previous_agent.as_deref() != Some(input.agent_id.as_str()) {
-        let _ = fs::remove_dir_all(state_dir.join("home").join("e2e"));
-    }
-
     let doc = json!({
         "userId": input.user_id,
+        "server": input.server,
         "agentId": input.agent_id,
         "relayUrl": input.relay_url,
         "relayPublicUrl": input.relay_public_url,
@@ -194,6 +190,7 @@ async fn bootstrap_local_agent<R: Runtime>(app: AppHandle<R>, input: BootstrapIn
     let pair_file = state_dir.join("run").join("latest-pairing-code");
     let status_file = state_dir.join("run").join("status.json");
     let _ = fs::remove_file(&pair_file);
+    let _ = fs::remove_file(&status_file);
 
     spawn_agent_runner(&runtime_dir, &state_dir)?;
 
@@ -207,10 +204,11 @@ async fn bootstrap_local_agent<R: Runtime>(app: AppHandle<R>, input: BootstrapIn
                 .and_then(|v| v.get("relayConnected").and_then(|b| b.as_bool()))
                 .unwrap_or(false);
             if code.starts_with("circle://pair?") && connected {
+                let _ = fs::remove_file(&pair_file);
                 return Ok(code);
             }
         }
-        std::thread::sleep(Duration::from_millis(200));
+        tauri::async_runtime::spawn_blocking(|| std::thread::sleep(Duration::from_millis(200))).await.ok();
     }
     Err("本地 Agent 启动或连接云端中继超时，请检查网络连接（日志位于 ~/.circle/run/agent.log）。".into())
 }

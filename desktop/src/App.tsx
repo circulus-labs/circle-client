@@ -55,6 +55,7 @@ export function App() {
       api.onFeatures(features => setState(s => s && { ...s, features })),
       api.onReminders(reminders => setState(s => s && { ...s, reminders })),
       api.onPapers(papers => setState(s => s && { ...s, papers })),
+      api.onAccount(account => setState(s => s && { ...s, account })),
     ]
     api.state().then(initial => {
       setState(initial)
@@ -114,6 +115,7 @@ export function App() {
         <Welcome
           status={status}
           defaults={state.defaults}
+          account={state.account}
           onPaired={next => {
             setState(next)
             setFollow(n => n + 1)
@@ -143,6 +145,8 @@ export function App() {
         open={settingsOpen}
         binding={binding}
         features={state.features}
+        account={state.account}
+        accountServer={state.defaults.accountServer}
         onClose={() => setSettingsOpen(false)}
         onSignOut={async () => {
           const next = await api.signOut()

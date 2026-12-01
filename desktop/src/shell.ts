@@ -5,29 +5,20 @@
 // send `Authorization: Bearer` like the other native clients).
 //
 // Another shell (a browser build, mobile) implements the same CircleBridge.
-import { CircleClient, type Platform, type TimelineItem } from '@circle/client-core'
+import { AccountClient, CircleClient, type Platform, type TimelineItem } from '@circle/client-core'
 import { addPluginListener, Channel, invoke } from '@tauri-apps/api/core'
 import { fetch as nativeFetch } from '@tauri-apps/plugin-http'
 import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import NativeSocket, { type Message } from '@tauri-apps/plugin-websocket'
-import {
-  cleanCloudUrl,
-  enrollDesktopAgent,
-  fetchAuthConfig,
-  loginAccount,
-  registerAccount,
-  verifyRegistration,
-  type AuthTokens,
-} from './account'
 import type { AppState, CircleBridge, NativeTabs } from './bridge'
 
 interface AppInfo {
   platform: string
   version: string
   defaultAddress: string
-  defaultCloudUrl: string
   defaultDeviceName: string
+  defaultCloudUrl: string
   hasBundledAgent: boolean
 }
 
@@ -159,6 +150,16 @@ class NativeRelaySocket {
   }
 }
 
+/** ~/.circle/agent-enrollment.json: which account and relay slot the local agent belongs to. */
+interface LocalEnrollment {
+  userId: string
+  server: string
+  agentId: string
+  relayUrl: string
+  relayPublicUrl: string
+  relayToken: string
+}
+
 export async function createShell(): Promise<CircleBridge> {
   const info = await invoke<AppInfo>('app_info')
   const platform: Platform = {
@@ -175,81 +176,45 @@ export async function createShell(): Promise<CircleBridge> {
     client: { name: 'circle-desktop', version: info.version, platform: info.platform === 'macos' ? 'macos' : info.platform },
   }
   const client = new CircleClient(platform)
+  const account = new AccountClient(platform)
+  await account.start()
+  // circle-server's address: the last one used, else the public one (CIRCLE_CLOUD_URL overrides it).
+  let accountServer = (await account.lastServer()) ?? info.defaultCloudUrl
+  account.on('account', a => void (a && (accountServer = a.server)))
 
   const state = (): AppState => ({
     status: client.status,
     binding: client.binding,
     items: client.items(),
-    defaults: {
-      address: info.defaultAddress,
-      cloudUrl: info.defaultCloudUrl,
-      deviceName: info.defaultDeviceName,
-      hasBundledAgent: info.hasBundledAgent,
-    },
+    defaults: { address: info.defaultAddress, deviceName: info.defaultDeviceName, accountServer, localAgent: info.hasBundledAgent },
+    account: account.account,
     features: client.features(),
     reminders: client.reminders(),
     papers: client.papers(),
   })
 
-  const bindAuthenticatedLocalAgent = async (
-    serverUrl: string,
-    tokens: AuthTokens,
-    deviceName: string,
-    onStep?: (step: string) => void,
-  ): Promise<AppState> => {
-    const cloud = cleanCloudUrl(serverUrl)
-    await platform.secrets.set('account_refresh', tokens.refresh_token)
-    await platform.kv.set('account', { serverUrl: cloud, user: tokens.user })
+  /** The account's token, for pairing through its own relay only: a pairing code can name any server. */
+  const relayToken = async (code: string): Promise<string | undefined> => {
+    if (!account.account) return undefined
+    const { gateway } = client.inspectPairingCode(code)
+    if (new URL(gateway).origin !== new URL(account.account.server).origin) return undefined
+    return account.freshAccessToken().catch(() => undefined)
+  }
 
-    const existing = await invoke<{
-      userId?: string
-      agentId?: string
-      relayUrl?: string
-      relayPublicUrl?: string
-      relayToken?: string
-    } | null>('local_agent_enrollment')
-
-    let agentId: string
-    let relayUrl: string
-    let relayPublicUrl: string
-    let relayToken: string
-    let accessToken = tokens.access_token
-
-    if (
-      existing &&
-      existing.userId === tokens.user.id &&
-      existing.agentId &&
-      existing.relayUrl &&
-      existing.relayPublicUrl &&
-      existing.relayToken
-    ) {
-      agentId = existing.agentId
-      relayUrl = existing.relayUrl
-      relayPublicUrl = existing.relayPublicUrl
-      relayToken = existing.relayToken
-    } else {
-      onStep?.('正在将此本机 Agent 登记到你的账号…')
-      const enrolled = await enrollDesktopAgent(nativeFetch as typeof fetch, cloud, tokens.access_token, deviceName)
-      agentId = enrolled.agent.id
-      relayUrl = enrolled.relay_url
-      relayPublicUrl = enrolled.relay_public_url
-      relayToken = enrolled.relay_token
-      accessToken = enrolled.access_token
+  const connectLocalAgent = async (deviceName: string, onStep: (step: string) => void): Promise<AppState> => {
+    const signedIn = account.account
+    if (!signedIn) throw new Error('先登录 Circle 账号。')
+    onStep('正在确认账号…')
+    const { agents } = await account.profile()
+    let enrollment = await invoke<LocalEnrollment | null>('local_agent_enrollment')
+    if (!enrollment || enrollment.userId !== signedIn.user.id || enrollment.server !== signedIn.server || !agents.includes(enrollment.agentId)) {
+      onStep('正在把这台 Mac 的 agent 登记到你的账号…')
+      enrollment = { userId: signedIn.user.id, server: signedIn.server, ...(await account.enrollAgent(deviceName)) }
     }
-
-    onStep?.('正在启动本机 Agent（沙箱锁定于 ~/.circle/workspace）…')
-    const pairCode = await invoke<string>('bootstrap_local_agent', {
-      input: {
-        userId: tokens.user.id,
-        agentId,
-        relayUrl,
-        relayPublicUrl,
-        relayToken,
-      },
-    })
-
-    onStep?.('正在建立端到端加密通道…')
-    await client.pairE2E(pairCode, deviceName, accessToken)
+    onStep('正在启动本机 agent…')
+    const code = await invoke<string>('bootstrap_local_agent', { input: enrollment })
+    onStep('正在建立端到端加密连接…')
+    await client.pairE2E(code, deviceName, await account.freshAccessToken())
     return state()
   }
 
@@ -309,27 +274,10 @@ export async function createShell(): Promise<CircleBridge> {
     platform: info.platform,
     nativeTabs: info.platform === 'ios' ? glassTabs() : undefined,
     state: async () => state(),
-    authConfig: serverUrl => fetchAuthConfig(nativeFetch as typeof fetch, serverUrl),
-    registerLocalAgent: async (serverUrl, input, onStep) => {
-      onStep?.('正在注册账号…')
-      const res = await registerAccount(nativeFetch as typeof fetch, serverUrl, input)
-      if (res.kind === 'code_sent') return { kind: 'code_sent', message: res.message }
-      return { kind: 'bound', state: await bindAuthenticatedLocalAgent(serverUrl, res.tokens, input.deviceName, onStep) }
-    },
-    verifyLocalAgent: async (serverUrl, input, onStep) => {
-      onStep?.('正在验证邮箱…')
-      const tokens = await verifyRegistration(nativeFetch as typeof fetch, serverUrl, input)
-      return bindAuthenticatedLocalAgent(serverUrl, tokens, input.deviceName, onStep)
-    },
-    loginLocalAgent: async (serverUrl, input, onStep) => {
-      onStep?.('正在验证登录…')
-      const tokens = await loginAccount(nativeFetch as typeof fetch, serverUrl, input)
-      return bindAuthenticatedLocalAgent(serverUrl, tokens, input.deviceName, onStep)
-    },
     probe: address => client.probe(address),
     inspectPairingCode: async code => client.inspectPairingCode(code),
     pairE2E: async (code, name) => {
-      await client.pairE2E(code, name)
+      await client.pairE2E(code, name, await relayToken(code))
       return state()
     },
     pairingCode: () => client.createPairingCode(),
@@ -403,6 +351,15 @@ export async function createShell(): Promise<CircleBridge> {
       await client.signOut()
       return state()
     },
+    accountRegister: (server, email, password, invite) => account.register(server, email, password, invite),
+    accountRules: server => account.rules(server),
+    connectLocalAgent,
+    accountVerify: code => account.verify(code),
+    accountLogin: (server, email, password) => account.login(server, email, password),
+    accountProfile: () => account.profile(),
+    accountLogout: () => account.logout(),
+    accountLogoutAll: () => account.logoutAll(),
+    onAccount: callback => account.on('account', callback),
     reconnect: async () => client.reconnectNow(),
     onStatus: callback => client.on('status', callback),
     onItems: callback => client.on('items', callback),

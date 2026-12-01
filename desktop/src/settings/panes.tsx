@@ -1,10 +1,103 @@
 // The simple settings panes: general, permissions (read-only), devices.
 import { useCallback, useEffect, useState } from 'react'
-import { api, cleanError, type Binding, type DeviceInfo } from '../bridge'
+import { api, cleanError, type Account, type AccountProfile, type Binding, type DeviceInfo } from '../bridge'
+import { AccountForms } from '../components/Account'
 import { platformLabel, timeOf } from '../format'
 import { useToast } from '../toasts'
 
-export function General({ binding }: { binding: Binding }) {
+/** Settings → 通用 → Circle 账号: who is signed in (checked with the server), sign out here or everywhere. */
+function AccountSection({ account, accountServer }: { account: Account | null; accountServer: string }) {
+  const toast = useToast()
+  const [profile, setProfile] = useState<AccountProfile | string | null>(null)
+  const [signingIn, setSigningIn] = useState(false)
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    if (!account) return setProfile(null)
+    setSigningIn(false)
+    let live = true
+    setProfile(null)
+    api.accountProfile().then(
+      p => live && setProfile(p),
+      e => live && setProfile(cleanError(e)),
+    )
+    return () => {
+      live = false
+    }
+  }, [account?.user.id, account?.server])
+
+  const act = async (work: () => Promise<void>) => {
+    setBusy(true)
+    try {
+      await work()
+    } catch (error) {
+      toast('error', cleanError(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const logoutAll = () => {
+    if (!confirm('退出这个账号的所有设备（包括这台）？其他设备下次刷新登录时就会被要求重新登录。和 agent 的连接不受影响。')) return
+    void act(() => api.accountLogoutAll())
+  }
+
+  if (!account)
+    return (
+      <>
+        <h4>Circle 账号</h4>
+        <div className="group">
+          <div className="row-item">
+            <span className="label">未登录</span>
+            <button type="button" className="ghost" onClick={() => setSigningIn(v => !v)}>
+              {signingIn ? '收起' : '登录 / 注册'}
+            </button>
+          </div>
+        </div>
+        {signingIn ? (
+          <div className="account-inline">
+            <AccountForms defaultServer={accountServer} />
+          </div>
+        ) : (
+          <p className="muted">账号以后用来在任何设备上找到自己的 agent。现在登录不影响和 agent 的连接。</p>
+        )}
+      </>
+    )
+
+  return (
+    <>
+      <h4>Circle 账号</h4>
+      <div className="group">
+        <div className="row-item">
+          <span className="label">邮箱</span>
+          <span className="value">{account.user.email}</span>
+        </div>
+        <div className="row-item">
+          <span className="label">账号服务器</span>
+          <span className="value">{account.server}</span>
+        </div>
+        <div className="row-item">
+          <span className="label">状态</span>
+          <span className="value">
+            {profile === null ? '检查中…' : typeof profile === 'string' ? profile : `有效 · 注册于 ${timeOf(Date.parse(profile.createdAt))}`}
+          </span>
+        </div>
+        <div className="row-item">
+          <span className="label">退出</span>
+          <span className="row-actions">
+            <button type="button" className="ghost small" disabled={busy} onClick={() => void act(() => api.accountLogout())}>
+              退出账号
+            </button>
+            <button type="button" className="ghost danger small" disabled={busy} onClick={logoutAll}>
+              退出所有设备
+            </button>
+          </span>
+        </div>
+      </div>
+    </>
+  )
+}
+
+export function General({ binding, account, accountServer }: { binding: Binding; account: Account | null; accountServer: string }) {
   const [version, setVersion] = useState('…')
   const [pairing, setPairing] = useState<{ code: string; expiresAt: number } | undefined>()
   const [pairingError, setPairingError] = useState('')
@@ -55,6 +148,7 @@ export function General({ binding }: { binding: Binding }) {
           <span className="value">{binding.device.name}</span>
         </div>
       </div>
+      <AccountSection account={account} accountServer={accountServer} />
       {e2e && (
         <>
           <h4>添加设备</h4>

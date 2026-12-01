@@ -2,6 +2,9 @@
 // of @circle/client-core; another shell (a browser build, mobile) only has to provide the same
 // shape. Components import `api` and never touch Tauri or core directly.
 import type {
+  Account,
+  AccountProfile,
+  AccountRules,
   Attachment,
   Binding,
   CardResponse,
@@ -42,6 +45,9 @@ import type {
 } from '@circle/client-core'
 
 export type {
+  Account,
+  AccountProfile,
+  AccountRules,
   Attachment,
   Binding,
   CardResponse,
@@ -84,22 +90,15 @@ export interface AppState {
   status: ConnectionStatus
   binding: Binding | null
   items: TimelineItem[]
-  defaults: { address: string; cloudUrl: string; deviceName: string; hasBundledAgent: boolean }
+  defaults: { address: string; deviceName: string; accountServer: string; localAgent: boolean }
+  /** The signed-in Circle account (circle-server), separate from the agent connection. */
+  account: Account | null
   /** The server's optional features (they pick the sidebar's panels). */
   features: Feature[]
   reminders: Reminder[]
   /** The agent's paper library (the 文献 panel). */
   papers: PapersResponse
 }
-
-export interface AuthConfigInfo {
-  invite_required: boolean
-  email_verify_required: boolean
-}
-
-export type SignUpOutcome =
-  | { kind: 'code_sent'; message: string }
-  | { kind: 'bound'; state: AppState }
 
 export interface Toast {
   level: 'info' | 'warning' | 'error'
@@ -131,22 +130,6 @@ export interface CircleBridge {
   /** Present where the platform has a native tab bar (iOS). */
   nativeTabs?: NativeTabs
   state(): Promise<AppState>
-  authConfig(serverUrl: string): Promise<AuthConfigInfo>
-  registerLocalAgent(
-    serverUrl: string,
-    input: { email: string; password: string; invite?: string; deviceName: string },
-    onStep?: (step: string) => void,
-  ): Promise<SignUpOutcome>
-  verifyLocalAgent(
-    serverUrl: string,
-    input: { email: string; code: string; deviceName: string },
-    onStep?: (step: string) => void,
-  ): Promise<AppState>
-  loginLocalAgent(
-    serverUrl: string,
-    input: { email: string; password: string; deviceName: string },
-    onStep?: (step: string) => void,
-  ): Promise<AppState>
   probe(address: string): Promise<{ baseUrl: string; info: InfoResponse; insecure: boolean }>
   pair(address: string, code: string, name: string): Promise<AppState>
   /** Plan B: what a circle://pair code says (relay, agent fingerprint), before using it. */
@@ -192,6 +175,25 @@ export interface CircleBridge {
   paperPdf(id: string): Promise<ArrayBuffer>
   paperDocument(kind: PaperDocumentKind, name: string): Promise<PaperDocument>
   signOut(): Promise<AppState>
+  /** Circle account, step 1 of registration: circle-server emails a 6-digit code. */
+  accountRegister(server: string, email: string, password: string, invite: string): Promise<Account | null>
+  /** What registering at that server needs. */
+  accountRules(server: string): Promise<AccountRules>
+  /**
+   * The agent bundled with this app (macOS): adds it to the signed-in account unless it already
+   * is, starts it, and pairs this window with it. `onStep` says what is happening.
+   */
+  connectLocalAgent(deviceName: string, onStep: (step: string) => void): Promise<AppState>
+  /** Step 2: the emailed code creates the account and signs in. */
+  accountVerify(code: string): Promise<Account>
+  accountLogin(server: string, email: string, password: string): Promise<Account>
+  /** The account as the server sees it now (also checks the session still works). */
+  accountProfile(): Promise<AccountProfile>
+  /** Signs this device out of the account; the agent connection is not touched. */
+  accountLogout(): Promise<void>
+  /** Signs every device out of the account. */
+  accountLogoutAll(): Promise<void>
+  onAccount(callback: (account: Account | null) => void): Unsubscribe
   reconnect(): Promise<void>
   onStatus(callback: (status: ConnectionStatus) => void): Unsubscribe
   onItems(callback: (items: TimelineItem[]) => void): Unsubscribe
