@@ -23,12 +23,12 @@
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
-			<key>CFBundleURLName</key>
-			<string>com.circulus.circle</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>circle</string>
 			</array>
+			<key>CFBundleURLName</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER).circle</string>
 		</dict>
 	</array>
 	<key>LSRequiresIPhoneOS</key>
