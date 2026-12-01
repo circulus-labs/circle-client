@@ -270,10 +270,15 @@ export class CircleClient extends Emitter<ClientEvents> {
   }
 
   /** Pairs end-to-end with the agent named in a pairing code (plan B) and connects. */
-  async pairE2E(code: string, deviceName: string): Promise<Binding> {
+  async pairE2E(code: string, deviceName: string, accountToken?: string): Promise<Binding> {
     let paired
     try {
-      paired = await E2EClient.pair(code.trim(), { name: deviceName.trim(), platform: this.platform.client.platform, ...(this.platform.relaySocket ? { WebSocket: this.platform.relaySocket } : {}) })
+      paired = await E2EClient.pair(code.trim(), {
+        name: deviceName.trim(),
+        platform: this.platform.client.platform,
+        ...(accountToken ? { accountToken } : {}),
+        ...(this.platform.relaySocket ? { WebSocket: this.platform.relaySocket } : {}),
+      })
     } catch (error) {
       const reason = (error as { code?: string }).code
       if (reason === 'rejected') throw new Error('配对码不对、已经用过或者过期了，也可能不是这个 agent 的码。')

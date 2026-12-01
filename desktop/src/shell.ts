@@ -11,13 +11,24 @@ import { fetch as nativeFetch } from '@tauri-apps/plugin-http'
 import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import NativeSocket, { type Message } from '@tauri-apps/plugin-websocket'
+import {
+  cleanCloudUrl,
+  enrollDesktopAgent,
+  fetchAuthConfig,
+  loginAccount,
+  registerAccount,
+  verifyRegistration,
+  type AuthTokens,
+} from './account'
 import type { AppState, CircleBridge, NativeTabs } from './bridge'
 
 interface AppInfo {
   platform: string
   version: string
   defaultAddress: string
+  defaultCloudUrl: string
   defaultDeviceName: string
+  hasBundledAgent: boolean
 }
 
 const store = (scope: 'kv' | 'cache') => ({
@@ -169,11 +180,78 @@ export async function createShell(): Promise<CircleBridge> {
     status: client.status,
     binding: client.binding,
     items: client.items(),
-    defaults: { address: info.defaultAddress, deviceName: info.defaultDeviceName },
+    defaults: {
+      address: info.defaultAddress,
+      cloudUrl: info.defaultCloudUrl,
+      deviceName: info.defaultDeviceName,
+      hasBundledAgent: info.hasBundledAgent,
+    },
     features: client.features(),
     reminders: client.reminders(),
     papers: client.papers(),
   })
+
+  const bindAuthenticatedLocalAgent = async (
+    serverUrl: string,
+    tokens: AuthTokens,
+    deviceName: string,
+    onStep?: (step: string) => void,
+  ): Promise<AppState> => {
+    const cloud = cleanCloudUrl(serverUrl)
+    await platform.secrets.set('account_refresh', tokens.refresh_token)
+    await platform.kv.set('account', { serverUrl: cloud, user: tokens.user })
+
+    const existing = await invoke<{
+      userId?: string
+      agentId?: string
+      relayUrl?: string
+      relayPublicUrl?: string
+      relayToken?: string
+    } | null>('local_agent_enrollment')
+
+    let agentId: string
+    let relayUrl: string
+    let relayPublicUrl: string
+    let relayToken: string
+    let accessToken = tokens.access_token
+
+    if (
+      existing &&
+      existing.userId === tokens.user.id &&
+      existing.agentId &&
+      existing.relayUrl &&
+      existing.relayPublicUrl &&
+      existing.relayToken
+    ) {
+      agentId = existing.agentId
+      relayUrl = existing.relayUrl
+      relayPublicUrl = existing.relayPublicUrl
+      relayToken = existing.relayToken
+    } else {
+      onStep?.('正在将此本机 Agent 登记到你的账号…')
+      const enrolled = await enrollDesktopAgent(nativeFetch as typeof fetch, cloud, tokens.access_token, deviceName)
+      agentId = enrolled.agent.id
+      relayUrl = enrolled.relay_url
+      relayPublicUrl = enrolled.relay_public_url
+      relayToken = enrolled.relay_token
+      accessToken = enrolled.access_token
+    }
+
+    onStep?.('正在启动本机 Agent（沙箱锁定于 ~/.circle/workspace）…')
+    const pairCode = await invoke<string>('bootstrap_local_agent', {
+      input: {
+        userId: tokens.user.id,
+        agentId,
+        relayUrl,
+        relayPublicUrl,
+        relayToken,
+      },
+    })
+
+    onStep?.('正在建立端到端加密通道…')
+    await client.pairE2E(pairCode, deviceName, accessToken)
+    return state()
+  }
 
   // ---- attention: system notifications while the window is in the background, dock badge
   let mayNotify: boolean | undefined
@@ -231,6 +309,23 @@ export async function createShell(): Promise<CircleBridge> {
     platform: info.platform,
     nativeTabs: info.platform === 'ios' ? glassTabs() : undefined,
     state: async () => state(),
+    authConfig: serverUrl => fetchAuthConfig(nativeFetch as typeof fetch, serverUrl),
+    registerLocalAgent: async (serverUrl, input, onStep) => {
+      onStep?.('正在注册账号…')
+      const res = await registerAccount(nativeFetch as typeof fetch, serverUrl, input)
+      if (res.kind === 'code_sent') return { kind: 'code_sent', message: res.message }
+      return { kind: 'bound', state: await bindAuthenticatedLocalAgent(serverUrl, res.tokens, input.deviceName, onStep) }
+    },
+    verifyLocalAgent: async (serverUrl, input, onStep) => {
+      onStep?.('正在验证邮箱…')
+      const tokens = await verifyRegistration(nativeFetch as typeof fetch, serverUrl, input)
+      return bindAuthenticatedLocalAgent(serverUrl, tokens, input.deviceName, onStep)
+    },
+    loginLocalAgent: async (serverUrl, input, onStep) => {
+      onStep?.('正在验证登录…')
+      const tokens = await loginAccount(nativeFetch as typeof fetch, serverUrl, input)
+      return bindAuthenticatedLocalAgent(serverUrl, tokens, input.deviceName, onStep)
+    },
     probe: address => client.probe(address),
     inspectPairingCode: async code => client.inspectPairingCode(code),
     pairE2E: async (code, name) => {

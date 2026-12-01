@@ -84,13 +84,22 @@ export interface AppState {
   status: ConnectionStatus
   binding: Binding | null
   items: TimelineItem[]
-  defaults: { address: string; deviceName: string }
+  defaults: { address: string; cloudUrl: string; deviceName: string; hasBundledAgent: boolean }
   /** The server's optional features (they pick the sidebar's panels). */
   features: Feature[]
   reminders: Reminder[]
   /** The agent's paper library (the 文献 panel). */
   papers: PapersResponse
 }
+
+export interface AuthConfigInfo {
+  invite_required: boolean
+  email_verify_required: boolean
+}
+
+export type SignUpOutcome =
+  | { kind: 'code_sent'; message: string }
+  | { kind: 'bound'; state: AppState }
 
 export interface Toast {
   level: 'info' | 'warning' | 'error'
@@ -122,6 +131,22 @@ export interface CircleBridge {
   /** Present where the platform has a native tab bar (iOS). */
   nativeTabs?: NativeTabs
   state(): Promise<AppState>
+  authConfig(serverUrl: string): Promise<AuthConfigInfo>
+  registerLocalAgent(
+    serverUrl: string,
+    input: { email: string; password: string; invite?: string; deviceName: string },
+    onStep?: (step: string) => void,
+  ): Promise<SignUpOutcome>
+  verifyLocalAgent(
+    serverUrl: string,
+    input: { email: string; code: string; deviceName: string },
+    onStep?: (step: string) => void,
+  ): Promise<AppState>
+  loginLocalAgent(
+    serverUrl: string,
+    input: { email: string; password: string; deviceName: string },
+    onStep?: (step: string) => void,
+  ): Promise<AppState>
   probe(address: string): Promise<{ baseUrl: string; info: InfoResponse; insecure: boolean }>
   pair(address: string, code: string, name: string): Promise<AppState>
   /** Plan B: what a circle://pair code says (relay, agent fingerprint), before using it. */
