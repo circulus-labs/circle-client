@@ -339,7 +339,11 @@ fn percent_decode(s: &str) -> String {
 pub fn run() {
     let builder = tauri::Builder::default();
     #[cfg(desktop)]
-    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)));
+    // A profile is a separate installation in all but name: it runs next to the everyday one.
+    let builder = match profile() {
+        None => builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app))),
+        Some(_) => builder,
+    };
     let builder = builder
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_websocket::init())
