@@ -1,6 +1,7 @@
 // The simple settings panes: general, permissions (read-only), devices.
 import { useCallback, useEffect, useState } from 'react'
 import { api, cleanError, type Account, type AccountProfile, type Binding, type DeviceInfo } from '../bridge'
+import { QrCode } from '../components/QrCode'
 import { AccountForms } from '../components/Account'
 import { platformLabel, timeOf } from '../format'
 import { useToast } from '../toasts'
@@ -154,11 +155,16 @@ export function General({ binding, account, accountServer }: { binding: Binding;
           <h4>添加设备</h4>
           <div className="group">
             <div className="row-item">
-              <span className="label">配对码</span>
+              <span className="label">二维码和配对码</span>
               <button type="button" className="ghost" onClick={() => void newPairingCode()}>
                 生成
               </button>
             </div>
+            {pairing && (
+              <div className="pairing-qr">
+                <QrCode text={pairing.code} />
+              </div>
+            )}
             {pairing && (
               <div className="row-item">
                 <code className="value" style={{ userSelect: 'all', wordBreak: 'break-all' }}>
@@ -168,7 +174,7 @@ export function General({ binding, account, accountServer }: { binding: Binding;
             )}
           </div>
           <p className="muted">
-            {pairingError || (pairing ? `在新设备的欢迎页选"端到端加密"，粘贴上面这串。只能用一次，${timeOf(pairing.expiresAt)} 前有效。` : '配对码由 agent 生成，经过加密通道送到这里，中继看不到。')}
+            {pairingError || (pairing ? `用手机的 Circle 或系统相机扫码，电脑上就粘贴上面这串。别让别人拍到：谁先用谁就连上你的 agent。只能用一次，${timeOf(pairing.expiresAt)} 前有效。` : '配对码由 agent 生成，经过加密通道送到这里，中继看不到。')}
           </p>
         </>
       )}

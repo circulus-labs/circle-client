@@ -115,7 +115,6 @@ export function App() {
         <Welcome
           status={status}
           defaults={state.defaults}
-          account={state.account}
           onPaired={next => {
             setState(next)
             setFollow(n => n + 1)

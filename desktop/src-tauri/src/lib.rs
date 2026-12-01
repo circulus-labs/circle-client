@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde::Serialize;
+use serde_json::Value;
 use tauri::ipc::{InvokeBody, Request};
 use tauri::{AppHandle, Manager, Runtime};
 
@@ -146,46 +146,12 @@ fn spawn_agent_runner(runtime_dir: &Path, state_dir: &Path) -> Result<(), String
     Ok(())
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct BootstrapInput {
-    user_id: String,
-    server: String,
-    agent_id: String,
-    relay_url: String,
-    relay_public_url: String,
-    relay_token: String,
-}
-
 #[tauri::command]
-fn local_agent_enrollment() -> Result<Option<Value>, String> {
-    let file = circle_state_dir()?.join("agent-enrollment.json");
-    match fs::read(&file) {
-        Ok(bytes) => Ok(serde_json::from_slice(&bytes).ok()),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(e.to_string()),
-    }
-}
-
-#[tauri::command]
-async fn bootstrap_local_agent<R: Runtime>(app: AppHandle<R>, input: BootstrapInput) -> Result<String, String> {
+async fn bootstrap_local_agent<R: Runtime>(app: AppHandle<R>) -> Result<String, String> {
     let runtime_dir = find_agent_runtime(&app).ok_or_else(|| "当前安装包未内置本地 Agent 运行时。".to_string())?;
     let state_dir = circle_state_dir()?;
     fs::create_dir_all(&state_dir).map_err(|e| e.to_string())?;
     set_mode(&state_dir, 0o700);
-
-    let enrollment_file = state_dir.join("agent-enrollment.json");
-    let doc = json!({
-        "userId": input.user_id,
-        "server": input.server,
-        "agentId": input.agent_id,
-        "relayUrl": input.relay_url,
-        "relayPublicUrl": input.relay_public_url,
-        "relayToken": input.relay_token,
-    });
-    fs::write(&enrollment_file, serde_json::to_vec_pretty(&doc).map_err(|e| e.to_string())?)
-        .map_err(|e| e.to_string())?;
-    set_mode(&enrollment_file, 0o600);
 
     let pair_file = state_dir.join("run").join("latest-pairing-code");
     let status_file = state_dir.join("run").join("status.json");
@@ -381,12 +347,14 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_glass::init());
+    #[cfg(mobile)]
+    let builder = builder.plugin(tauri_plugin_barcode_scanner::init()).plugin(tauri_plugin_deep_link::init());
     let builder = builder.setup(|app| {
         #[cfg(debug_assertions)]
         debug::start(app.handle().clone());
-        // If an enrolled local agent already exists on this Mac, boot it automatically on launch.
+        // A local agent that was started here before starts with the app.
         if let (Some(runtime_dir), Ok(state_dir)) = (find_agent_runtime(app.handle()), circle_state_dir()) {
-            if state_dir.join("agent-enrollment.json").is_file() {
+            if state_dir.join("home").join("e2e").join("identity.key").is_file() {
                 let _ = spawn_agent_runner(&runtime_dir, &state_dir);
             }
         }
@@ -395,7 +363,6 @@ pub fn run() {
     builder
         .invoke_handler(tauri::generate_handler![
             app_info,
-            local_agent_enrollment,
             bootstrap_local_agent,
             store_get,
             store_set,

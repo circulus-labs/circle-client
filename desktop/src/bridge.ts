@@ -180,10 +180,15 @@ export interface CircleBridge {
   /** What registering at that server needs. */
   accountRules(server: string): Promise<AccountRules>
   /**
-   * The agent bundled with this app (macOS): adds it to the signed-in account unless it already
-   * is, starts it, and pairs this window with it. `onStep` says what is happening.
+   * The agent bundled with this app (macOS): starts it and pairs this window with it. No account.
+   * `onStep` says what is happening.
    */
   connectLocalAgent(deviceName: string, onStep: (step: string) => void): Promise<AppState>
+  /** A circle://pair link opened from outside the app; also called at once when one is waiting. */
+  onPairingLink(callback: (code: string) => void): Unsubscribe
+  clearPairingLink(): void
+  /** Phones: reads one QR code with the camera. */
+  scanner?: { scan(): Promise<string>; cancel(): Promise<void> }
   /** Step 2: the emailed code creates the account and signs in. */
   accountVerify(code: string): Promise<Account>
   accountLogin(server: string, email: string, password: string): Promise<Account>

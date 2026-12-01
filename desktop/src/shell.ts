@@ -11,6 +11,8 @@ import { fetch as nativeFetch } from '@tauri-apps/plugin-http'
 import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import NativeSocket, { type Message } from '@tauri-apps/plugin-websocket'
+import { getCurrent, onOpenUrl } from '@tauri-apps/plugin-deep-link'
+import { Format, cancel, checkPermissions, requestPermissions, scan } from '@tauri-apps/plugin-barcode-scanner'
 import type { AppState, CircleBridge, NativeTabs } from './bridge'
 
 interface AppInfo {
@@ -150,16 +152,6 @@ class NativeRelaySocket {
   }
 }
 
-/** ~/.circle/agent-enrollment.json: which account and relay slot the local agent belongs to. */
-interface LocalEnrollment {
-  userId: string
-  server: string
-  agentId: string
-  relayUrl: string
-  relayPublicUrl: string
-  relayToken: string
-}
-
 export async function createShell(): Promise<CircleBridge> {
   const info = await invoke<AppInfo>('app_info')
   const platform: Platform = {
@@ -175,6 +167,7 @@ export async function createShell(): Promise<CircleBridge> {
     relaySocket: NativeRelaySocket,
     client: { name: 'circle-desktop', version: info.version, platform: info.platform === 'macos' ? 'macos' : info.platform },
   }
+  const mobile = info.platform === 'ios' || info.platform === 'android'
   const client = new CircleClient(platform)
   const account = new AccountClient(platform)
   await account.start()
@@ -202,20 +195,26 @@ export async function createShell(): Promise<CircleBridge> {
   }
 
   const connectLocalAgent = async (deviceName: string, onStep: (step: string) => void): Promise<AppState> => {
-    const signedIn = account.account
-    if (!signedIn) throw new Error('先登录 Circle 账号。')
-    onStep('正在确认账号…')
-    const { agents } = await account.profile()
-    let enrollment = await invoke<LocalEnrollment | null>('local_agent_enrollment')
-    if (!enrollment || enrollment.userId !== signedIn.user.id || enrollment.server !== signedIn.server || !agents.includes(enrollment.agentId)) {
-      onStep('正在把这台 Mac 的 agent 登记到你的账号…')
-      enrollment = { userId: signedIn.user.id, server: signedIn.server, ...(await account.enrollAgent(deviceName)) }
-    }
     onStep('正在启动本机 agent…')
-    const code = await invoke<string>('bootstrap_local_agent', { input: enrollment })
+    const code = await invoke<string>('bootstrap_local_agent')
     onStep('正在建立端到端加密连接…')
-    await client.pairE2E(code, deviceName, await account.freshAccessToken())
+    await client.pairE2E(code, deviceName)
     return state()
+  }
+
+  // A pairing code opened from outside (the system camera, a link). Only ever shown, never used
+  // before the person confirms it: any web page can open a circle:// link.
+  let openedCode: string | undefined
+  const openedListeners = new Set<(code: string) => void>()
+  const opened = (urls: string[] | null) => {
+    const code = urls?.find(u => u.startsWith('circle://pair'))
+    if (!code) return
+    openedCode = code
+    openedListeners.forEach(l => l(code))
+  }
+  if (mobile) {
+    await onOpenUrl(opened).catch(() => {})
+    opened(await getCurrent().catch(() => null))
   }
 
   // ---- attention: system notifications while the window is in the background, dock badge
@@ -223,7 +222,6 @@ export async function createShell(): Promise<CircleBridge> {
   const agentAnswers = () => client.status.phase === 'connected' && (client.status.agent.state === 'idle' || client.status.agent.state === 'running')
   // On a phone the app is either on screen or not; WKWebView reports no focus until the first
   // tap, which would ask for notification permission right at launch.
-  const mobile = info.platform === 'ios' || info.platform === 'android'
   const inForeground = () => document.visibilityState === 'visible' && (mobile || document.hasFocus())
   const notify = async (items: TimelineItem[]) => {
     if (inForeground()) return
@@ -354,6 +352,24 @@ export async function createShell(): Promise<CircleBridge> {
     accountRegister: (server, email, password, invite) => account.register(server, email, password, invite),
     accountRules: server => account.rules(server),
     connectLocalAgent,
+    onPairingLink: callback => {
+      openedListeners.add(callback)
+      if (openedCode) callback(openedCode)
+      return () => void openedListeners.delete(callback)
+    },
+    clearPairingLink: () => void (openedCode = undefined),
+    scanner: mobile
+      ? {
+          scan: async () => {
+            let permission = await checkPermissions()
+            if (permission !== 'granted') permission = await requestPermissions()
+            if (permission !== 'granted') throw new Error('没有相机权限。到 设置 → Circle 里打开相机，或者粘贴配对码。')
+            // Windowed: the camera is behind the page, which turns transparent and keeps its own cancel button.
+            return (await scan({ windowed: true, formats: [Format.QRCode] })).content
+          },
+          cancel: () => cancel(),
+        }
+      : undefined,
     accountVerify: code => account.verify(code),
     accountLogin: (server, email, password) => account.login(server, email, password),
     accountProfile: () => account.profile(),
