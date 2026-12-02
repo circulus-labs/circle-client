@@ -16,19 +16,19 @@ export interface Panel {
   /** Lower comes first. */
   order: number
   icon: ReactNode
+  /** SF Symbol for the native iOS tab bar. */
+  symbol: string
   /** Shown only when the server has this feature. */
   feature?: Feature
 }
 
 export const PANELS: Panel[] = [
-  { id: 'chat', label: '对话', order: 0, icon: PanelIcons.chat },
-  { id: 'reminders', label: '日程', order: 10, icon: PanelIcons.reminders, feature: 'reminders' },
-  { id: 'papers', label: '文献', order: 20, icon: PanelIcons.papers, feature: 'papers' },
-  { id: 'browser', label: '浏览器', order: 30, icon: PanelIcons.browser, feature: 'browser' },
+  { id: 'chat', label: '对话', order: 0, icon: PanelIcons.chat, symbol: 'bubble.left' },
+  { id: 'reminders', label: '日程', order: 10, icon: PanelIcons.reminders, symbol: 'checkmark.square', feature: 'reminders' },
+  { id: 'papers', label: '文献', order: 20, icon: PanelIcons.papers, symbol: 'books.vertical', feature: 'papers' },
+  { id: 'browser', label: '浏览器', order: 30, icon: PanelIcons.browser, symbol: 'globe', feature: 'browser' },
 ]
 
-/** The settings button that ends the switcher (a dialog, not a panel). */
-export const SETTINGS_TAB = { id: 'settings', label: '设置' } as const
 
 export function visiblePanels(features: readonly Feature[]): Panel[] {
   return PANELS.filter(p => !p.feature || features.includes(p.feature)).sort((a, b) => a.order - b.order)

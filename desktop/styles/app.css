@@ -2102,13 +2102,18 @@ body[data-platform='ios'] dialog.settings::backdrop {
   }
 }
 
-/* No bar at the bottom: the panels are in the drawer. The composer sits just above the home
+/* Until the native tab bar is up (and if it cannot be), the composer sits just above the home
    indicator. */
 body[data-platform='ios'] .app {
   --tabbar-space: calc(env(safe-area-inset-bottom, 0px) + 8px);
 }
 body[data-platform='ios'] .dock {
   bottom: var(--tabbar-space);
+}
+/* With the native tab bar (62pt tall, its bottom 8pt into the home-indicator inset) the composer
+   and the last rows sit above it. */
+body[data-platform='ios'][data-native-tabs] .app {
+  --tabbar-space: calc(env(safe-area-inset-bottom, 0px) + 62px);
 }
 
 /* The menu button, top left: the same glass circle as the status pill beside it. */
@@ -2155,6 +2160,8 @@ body[data-platform='ios'] .sidebar.drawer[data-open] {
   background: rgb(0 0 0 / 0.22);
   opacity: 0;
   pointer-events: none;
+  /* iOS WebKit sends taps to a plain element only when it looks clickable. */
+  cursor: pointer;
   transition: opacity 0.32s ease-out;
 }
 .drawer-backdrop[data-open] {
