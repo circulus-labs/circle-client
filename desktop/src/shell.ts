@@ -196,9 +196,10 @@ export async function createShell(): Promise<CircleBridge> {
 
   const connectLocalAgent = async (deviceName: string, onStep: (step: string) => void): Promise<AppState> => {
     onStep('正在启动本机 agent…')
-    const code = await invoke<string>('bootstrap_local_agent')
-    onStep('正在建立端到端加密连接…')
-    await client.pairE2E(code, deviceName)
+    // The agent runs on this Mac: talk to it on loopback. Only other devices go through the relay.
+    const { address, setupCode } = await invoke<{ address: string; setupCode: string }>('bootstrap_local_agent')
+    onStep('正在连接本机 agent…')
+    await client.pair(address, setupCode, deviceName)
     return state()
   }
 

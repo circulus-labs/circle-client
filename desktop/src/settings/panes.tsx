@@ -103,11 +103,17 @@ export function General({ binding, account, accountServer }: { binding: Binding;
   const [pairing, setPairing] = useState<{ code: string; expiresAt: number } | undefined>()
   const [pairingError, setPairingError] = useState('')
   const e2e = binding.e2e
+  // Devices are added with an end-to-end pairing code: on an end-to-end binding, or on the agent's
+  // own Mac, which talks to the home server on loopback.
+  const [canAddDevices, setCanAddDevices] = useState(Boolean(e2e))
   useEffect(() => {
     // An end-to-end binding's address is the relay, which is not a gateway and has nothing to say.
     if (e2e) return setVersion('端到端加密（中继只转发密文）')
     api.probe(binding.baseUrl).then(
-      ({ info }) => setVersion(`circle-gateway ${info.version} · 协议 v${info.protocol}`),
+      ({ info }) => {
+        setVersion(`circle-gateway ${info.version} · 协议 v${info.protocol}`)
+        setCanAddDevices(Boolean(info.features?.includes('e2e-pairing')))
+      },
       () => setVersion('暂时读不到'),
     )
   }, [binding.baseUrl, e2e])
@@ -150,7 +156,7 @@ export function General({ binding, account, accountServer }: { binding: Binding;
         </div>
       </div>
       <AccountSection account={account} accountServer={accountServer} />
-      {e2e && (
+      {canAddDevices && (
         <>
           <h4>添加设备</h4>
           <div className="group">

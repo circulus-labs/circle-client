@@ -302,9 +302,12 @@ export class CircleClient extends Emitter<ClientEvents> {
     return this.bind(binding, { accessToken: 'e2e', e2e: { deviceSecret: state.deviceSecret, relayToken: state.relayToken } })
   }
 
-  /** End-to-end bindings: a one-time pairing code (from the agent) for adding another device. */
+  /**
+   * A one-time pairing code (from the agent) for adding another device: through the end-to-end
+   * channel, or from the home server's loopback entry on the agent's own Mac.
+   */
   async createPairingCode(): Promise<{ code: string; fingerprint: string; expiresAt: number }> {
-    if (!this.transport) throw new Error('这台设备不是用配对码连接的。')
+    if (!this.transport) return this.api().e2ePairing()
     const res = await (await this.transport.ensure()).request('POST', '/e2e/pairing')
     if (res.status !== 200) throw new Error(`agent 没有给出配对码（HTTP ${res.status}）`)
     return res.json()

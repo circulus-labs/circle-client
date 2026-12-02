@@ -137,6 +137,11 @@ export class GatewayApi {
     await this.request('DELETE', `/v1/reminders/${encodeURIComponent(id)}`)
   }
 
+  /** POST /v1/e2e/pairing (home mode, feature "e2e-pairing"): a pairing code for a device that comes through the relay. */
+  e2ePairing(): Promise<{ code: string; fingerprint: string; expiresAt: number }> {
+    return this.request('POST', '/v1/e2e/pairing')
+  }
+
   /** GET /v1/secrets: the user's site credentials, without their values. */
   async secrets(): Promise<SecretInfo[]> {
     return (await this.request<SecretsResponse>('GET', '/v1/secrets')).secrets

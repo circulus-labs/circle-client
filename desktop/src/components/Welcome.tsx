@@ -172,7 +172,7 @@ export function Welcome({
             <button type="button" className="primary wide" disabled={busy} onClick={() => void connectLocal()}>
               {busy ? step || '请稍候…' : '启动'}
             </button>
-            <span className="field-hint">手机之后在 设置 → 通用 → 添加设备 扫码连上来。对话端到端加密，中继看不到。</span>
+            <span className="field-hint">这台 Mac 直接和本机 agent 通信，不经过网络。手机之后在 设置 → 通用 → 添加设备 扫码连上来，手机那边端到端加密，中继看不到。</span>
           </div>
         ) : mode === 'e2e' ? (
           <form className="setup" autoComplete="off" onSubmit={submit}>

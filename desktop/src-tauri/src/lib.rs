@@ -146,37 +146,59 @@ fn spawn_agent_runner(runtime_dir: &Path, state_dir: &Path) -> Result<(), String
     Ok(())
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LocalAgent {
+    /// The home server's loopback entry: this Mac talks to its own agent here, not through the relay.
+    address: String,
+    setup_code: String,
+}
+
+/// Starts the bundled agent and hands back what pairs this app with it directly on loopback.
 #[tauri::command]
-async fn bootstrap_local_agent<R: Runtime>(app: AppHandle<R>) -> Result<String, String> {
+async fn bootstrap_local_agent<R: Runtime>(app: AppHandle<R>) -> Result<LocalAgent, String> {
     let runtime_dir = find_agent_runtime(&app).ok_or_else(|| "当前安装包未内置本地 Agent 运行时。".to_string())?;
     let state_dir = circle_state_dir()?;
     fs::create_dir_all(&state_dir).map_err(|e| e.to_string())?;
     set_mode(&state_dir, 0o700);
 
-    let pair_file = state_dir.join("run").join("latest-pairing-code");
     let status_file = state_dir.join("run").join("status.json");
-    let _ = fs::remove_file(&pair_file);
     let _ = fs::remove_file(&status_file);
-
     spawn_agent_runner(&runtime_dir, &state_dir)?;
 
     let deadline = Instant::now() + Duration::from_secs(30);
-    while Instant::now() < deadline {
-        if let Ok(code_raw) = fs::read_to_string(&pair_file) {
-            let code = code_raw.trim().to_string();
-            let connected = fs::read_to_string(&status_file)
-                .ok()
-                .and_then(|s| serde_json::from_str::<Value>(&s).ok())
-                .and_then(|v| v.get("relayConnected").and_then(|b| b.as_bool()))
-                .unwrap_or(false);
-            if code.starts_with("circle://pair?") && connected {
-                let _ = fs::remove_file(&pair_file);
-                return Ok(code);
-            }
+    let address = loop {
+        let address = fs::read_to_string(&status_file)
+            .ok()
+            .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+            .and_then(|v| v.get("clientUrl").and_then(|u| u.as_str()).map(str::to_string));
+        if let Some(address) = address {
+            break address;
+        }
+        if Instant::now() > deadline {
+            return Err("本地 Agent 启动超时（日志位于 ~/.circle/run/agent.log）。".into());
         }
         tauri::async_runtime::spawn_blocking(|| std::thread::sleep(Duration::from_millis(200))).await.ok();
-    }
-    Err("本地 Agent 启动或连接云端中继超时，请检查网络连接（日志位于 ~/.circle/run/agent.log）。".into())
+    };
+
+    // A one-time setup code, written straight into the home server's store (only this user can).
+    let output = Command::new(runtime_dir.join("bin").join("node"))
+        .arg(runtime_dir.join("home").join("dist").join("bin.js"))
+        .arg("setup-code")
+        .env("GATEWAY_DATA_DIR", state_dir.join("home"))
+        .env("GATEWAY_SETUP_CODE_TTL_HOURS", "0.1")
+        .current_dir(&state_dir)
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| format!("无法生成本机设置码：{e}"))?;
+    let text = String::from_utf8_lossy(&output.stdout);
+    let setup_code = text
+        .lines()
+        .find_map(|line| line.strip_prefix("Setup code").and_then(|rest| rest.rsplit(": ").next()))
+        .map(|code| code.trim().to_string())
+        .filter(|code| !code.is_empty())
+        .ok_or_else(|| format!("本机设置码生成失败：{}", String::from_utf8_lossy(&output.stderr).trim()))?;
+    Ok(LocalAgent { address, setup_code })
 }
 
 // ------------------------------------------------------------------ JSON documents
