@@ -209,7 +209,7 @@ export function Permissions() {
           <span className="mode-name">自动审查</span>
           <span className="chip">当前模式</span>
         </div>
-        <p className="muted">agent 在自己的容器里工作。每次用工具前，它会先评估这一步的风险，只有该你拿主意的事才会打扰你。</p>
+        <p className="muted">agent 只在自己的工作目录里干活。每次用工具前，它会先评估这一步的风险，只有该你拿主意的事才会打扰你。</p>
       </div>
       <ul className="rules">
         <li>

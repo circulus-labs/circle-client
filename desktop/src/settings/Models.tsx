@@ -246,7 +246,7 @@ function Keys({ settings, catalog, onChanged }: { settings: SettingsResponse; ca
       await api.setCredential(name, value)
       setEditing(null)
       setValue('')
-      toast('info', '已保存。key 存在 agent 的容器里，服务器和这台设备都不保留。')
+      toast('info', '已保存。key 只存在 agent 那里，中继和这台设备都不保留。')
       await onChanged()
     } catch (error) {
       toast('error', cleanError(error))
@@ -382,7 +382,7 @@ function Endpoints({ settings, onSave }: { settings: SettingsResponse; onSave: (
   return (
     <>
       <h4>自定义端点</h4>
-      <p className="conn-empty">接入任何兼容 OpenAI 接口的服务：Ollama、vLLM、LM Studio、硅基流动、通义、豆包、各种代理。agent 跑在容器里，访问这台电脑用 host.docker.internal。</p>
+      <p className="conn-empty">接入任何兼容 OpenAI 接口的服务：Ollama、vLLM、LM Studio、硅基流动、通义、豆包、各种代理。agent 跑在 Mac app 里时，本机的服务直接用 localhost；跑在 docker 里时用 host.docker.internal。</p>
       {entries.length > 0 && (
         <ul className="perm-list">
           {entries.map(([id, p]) => (

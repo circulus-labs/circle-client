@@ -130,7 +130,7 @@ function PluginKeys({ plugin, onChanged }: { plugin: PluginInfo; onChanged: (upd
       onChanged(await api.setPluginKey(plugin.id, key.name, value))
       setEditing(null)
       setValue('')
-      toast('info', '已保存。key 存在 agent 的容器里，服务器和这台设备都不保留；下次搜索就会用上。')
+      toast('info', '已保存。key 只存在 agent 那里，中继和这台设备都不保留；下次搜索就会用上。')
     } catch (error) {
       toast('error', cleanError(error))
     }

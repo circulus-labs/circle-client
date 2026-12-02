@@ -282,7 +282,7 @@ export class CircleClient extends Emitter<ClientEvents> {
     } catch (error) {
       const reason = (error as { code?: string }).code
       if (reason === 'rejected') throw new Error('配对码不对、已经用过或者过期了，也可能不是这个 agent 的码。')
-      if (reason === 'offline') throw new Error('agent 现在不在线，确认容器在运行后再试。')
+      if (reason === 'offline') throw new Error('agent 现在不在线：确认那台电脑开着、Circle 在运行，再试一次。')
       throw new Error(`连不上中继：${(error as Error).message}`)
     }
     const { state } = paired

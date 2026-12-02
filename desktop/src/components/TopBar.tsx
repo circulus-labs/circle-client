@@ -111,7 +111,7 @@ export function Banner({ status }: { status: ConnectionStatus }) {
   if (status.agent.state === 'offline')
     return (
       <div className="banner" data-level="warn">
-        <span className="banner-text">agent 容器没有连上服务器。消息会先排队，等它回来再处理。</span>
+        <span className="banner-text">agent 暂时不在线。消息会先排队，等它回来再处理。</span>
       </div>
     )
   if (status.agent.state === 'unavailable')
