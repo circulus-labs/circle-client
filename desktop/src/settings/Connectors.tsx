@@ -1,7 +1,7 @@
 // Connectors pane: "your connectors" and "can connect" lists, one connector's page with a
 // permission per tool, and the browser authorization (polled until the grant shows up).
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { api, cleanError, type ConnectorInfo, type ConnectorTool, type ToolPolicy } from '../bridge'
+import { api, ask, cleanError, type ConnectorInfo, type ConnectorTool, type ToolPolicy } from '../bridge'
 import { timeOf } from '../format'
 import { ConnectorIcon, MoreIcon, SearchIcon } from '../icons'
 import { useToast } from '../toasts'
@@ -104,7 +104,7 @@ export function Connectors({ active, onHead }: { active: boolean; onHead: (head:
 
   const disconnect = async (c: ConnectorInfo) => {
     setMenu(null)
-    if (!confirm(`断开 ${c.name}？服务器会撤销授权，agent 之后就用不了它了。`)) return
+    if (!(await ask(`断开 ${c.name}？服务器会撤销授权，agent 之后就用不了它了。`))) return
     try {
       await api.disconnect(c.id)
       toast('info', `${c.name} 已断开`)

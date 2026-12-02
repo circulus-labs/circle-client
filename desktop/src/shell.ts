@@ -7,6 +7,7 @@
 // Another shell (a browser build, mobile) implements the same CircleBridge.
 import { AccountClient, CircleClient, type Platform, type TimelineItem } from '@circle/client-core'
 import { addPluginListener, Channel, invoke } from '@tauri-apps/api/core'
+import { confirm, message as notice } from '@tauri-apps/plugin-dialog'
 import { fetch as nativeFetch } from '@tauri-apps/plugin-http'
 import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification'
 import { openUrl } from '@tauri-apps/plugin-opener'
@@ -381,6 +382,8 @@ export async function createShell(): Promise<CircleBridge> {
       return () => void openedListeners.delete(callback)
     },
     clearPairingLink: () => void (openedCode = undefined),
+    confirm: message => confirm(message, { title: 'Circle', kind: 'warning', okLabel: '确定', cancelLabel: '取消' }),
+    alert: async text => void (await notice(text, { title: 'Circle', okLabel: '好' })),
     scanner: mobile
       ? {
           scan: async () => {

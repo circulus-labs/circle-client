@@ -185,6 +185,10 @@ export interface CircleBridge {
   /** A circle://pair link opened from outside the app; also called at once when one is waiting. */
   onPairingLink(callback: (code: string) => void): Unsubscribe
   clearPairingLink(): void
+  /** A native yes/no dialog. The webview's window.confirm shows nothing on iOS and answers no. */
+  confirm?: (message: string) => Promise<boolean>
+  /** A native notice with one button, for the same reason. */
+  alert?: (message: string) => Promise<void>
   /** Phones: reads one QR code with the camera. */
   scanner?: { scan(): Promise<string>; cancel(): Promise<void> }
   /** Step 2: the emailed code creates the account and signs in. */
@@ -216,6 +220,12 @@ export let api: CircleBridge
 export function installBridge(bridge: CircleBridge): void {
   api = bridge
 }
+
+/** Asks before a destructive action: the native dialog where there is one, else the browser's. */
+export const ask = (message: string): Promise<boolean> => (api.confirm ? api.confirm(message) : Promise.resolve(window.confirm(message)))
+
+/** Tells the user something that needs an OK. */
+export const tell = (message: string): Promise<void> => (api.alert ? api.alert(message) : Promise.resolve(window.alert(message)))
 
 /** The message of an error (Tauri commands reject with plain strings). */
 export const cleanError = (error: unknown): string => String((error as Error)?.message ?? error).replace(/^Error: /, '')

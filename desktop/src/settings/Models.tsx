@@ -4,7 +4,7 @@
 // the same ones and a change from elsewhere refreshes this pane.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { CUSTOM_PROVIDER_APIS, customKeyName, parseCustomProvider } from '@circle/client-core'
-import { api, cleanError, type CustomProvider, type ModelInfo, type ModelsResponse, type ProviderInfo, type ReasoningEffort, type SettingsResponse } from '../bridge'
+import { api, ask, tell, cleanError, type CustomProvider, type ModelInfo, type ModelsResponse, type ProviderInfo, type ReasoningEffort, type SettingsResponse } from '../bridge'
 import { useToast } from '../toasts'
 
 const EFFORT_LABELS: Record<ReasoningEffort, string> = {
@@ -255,7 +255,7 @@ function Keys({ settings, catalog, onChanged }: { settings: SettingsResponse; ca
   }
 
   const remove = async (p: ProviderInfo & { keyName: string }) => {
-    if (!confirm(`删除 ${p.name} 的 API key？之后用它的模型会报错，直到重新设置。`)) return
+    if (!(await ask(`删除 ${p.name} 的 API key？之后用它的模型会报错，直到重新设置。`))) return
     try {
       const status = await api.deleteCredential(p.keyName)
       toast('info', status.configured ? `已删除。agent 的部署环境里还有一个 ${p.keyName}，现在用的是那个。` : '已删除')
@@ -373,8 +373,8 @@ function Endpoints({ settings, onSave }: { settings: SettingsResponse; onSave: (
   }
 
   const remove = async (id: string, p: CustomProvider) => {
-    if (id === inUse) return alert(`${p.name} 正在被当前模型使用，先切换到别的模型再删除。`)
-    if (!confirm(`删除端点 ${p.name}？`)) return
+    if (id === inUse) return tell(`${p.name} 正在被当前模型使用，先切换到别的模型再删除。`)
+    if (!(await ask(`删除端点 ${p.name}？`))) return
     await onSave({ providers: { [id]: null } }, `端点 ${p.name} 已删除`)
   }
 

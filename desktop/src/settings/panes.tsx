@@ -1,6 +1,6 @@
 // The simple settings panes: general, permissions (read-only), devices.
 import { useCallback, useEffect, useState } from 'react'
-import { api, cleanError, type Account, type AccountProfile, type Binding, type DeviceInfo } from '../bridge'
+import { api, ask, cleanError, type Account, type AccountProfile, type Binding, type DeviceInfo } from '../bridge'
 import { QrCode } from '../components/QrCode'
 import { AccountForms } from '../components/Account'
 import { platformLabel, timeOf } from '../format'
@@ -37,8 +37,8 @@ function AccountSection({ account, accountServer }: { account: Account | null; a
       setBusy(false)
     }
   }
-  const logoutAll = () => {
-    if (!confirm('退出这个账号的所有设备（包括这台）？其他设备下次刷新登录时就会被要求重新登录。和 agent 的连接不受影响。')) return
+  const logoutAll = async () => {
+    if (!(await ask('退出这个账号的所有设备（包括这台）？其他设备下次刷新登录时就会被要求重新登录。和 agent 的连接不受影响。'))) return
     void act(() => api.accountLogoutAll())
   }
 
@@ -107,6 +107,9 @@ export function General({ binding, account, accountServer }: { binding: Binding;
   // Devices are added with an end-to-end pairing code: on an end-to-end binding, or on the agent's
   // own Mac, which talks to the home server on loopback.
   const [canAddDevices, setCanAddDevices] = useState(Boolean(e2e))
+  // The agent's own Mac: this window talks to it on loopback; other devices come in through the relay.
+  const local = !e2e && /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?\/?$/.test(binding.baseUrl)
+  const [relay, setRelay] = useState<{ url: string; connected: boolean } | undefined>()
   useEffect(() => {
     // An end-to-end binding's address is the relay, which is not a gateway and has nothing to say.
     if (e2e) return setVersion('端到端加密（中继只转发密文）')
@@ -114,6 +117,7 @@ export function General({ binding, account, accountServer }: { binding: Binding;
       ({ info }) => {
         setVersion(`circle-gateway ${info.version} · 协议 v${info.protocol}`)
         setCanAddDevices(Boolean(info.features?.includes('e2e-pairing')))
+        setRelay(info.relay)
       },
       () => setVersion('暂时读不到'),
     )
@@ -131,9 +135,17 @@ export function General({ binding, account, accountServer }: { binding: Binding;
       <h4>服务器</h4>
       <div className="group">
         <div className="row-item">
-          <span className="label">{e2e ? '中继' : '地址'}</span>
-          <span className="value">{binding.baseUrl}</span>
+          <span className="label">{e2e ? '中继' : local ? '连接' : '地址'}</span>
+          <span className="value">{local ? '本机 agent，直连（不经过网络）' : binding.baseUrl}</span>
         </div>
+        {relay && (
+          <div className="row-item">
+            <span className="label">其他设备经过的中继</span>
+            <span className="value">
+              {new URL(relay.url).host} · {relay.connected ? '已连接' : '未连接，正在重试'}
+            </span>
+          </div>
+        )}
         {e2e && (
           <div className="row-item">
             <span className="label">agent 指纹</span>
@@ -156,8 +168,7 @@ export function General({ binding, account, accountServer }: { binding: Binding;
           <span className="value">{binding.device.name}</span>
         </div>
       </div>
-      {/* A phone only joins: accounts and adding devices are the agent's own Mac's business. */}
-      {!phone && <AccountSection account={account} accountServer={accountServer} />}
+      {/* A phone only joins: adding devices is the agent's own Mac's business. No accounts in 0.2. */}
       {canAddDevices && !phone && (
         <>
           <h4>添加设备</h4>
@@ -236,7 +247,7 @@ export function Devices() {
   useEffect(() => void load(), [load])
 
   const revoke = async (device: DeviceInfo) => {
-    if (!confirm(`移除「${device.name}」？它会立刻断开，需要重新配对才能再用。`)) return
+    if (!(await ask(`移除「${device.name}」？它会立刻断开，需要重新配对才能再用。`))) return
     try {
       await api.revoke(device.id)
       await load()

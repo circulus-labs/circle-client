@@ -5,7 +5,7 @@
 // A plugin's page also has its API keys for outside services (文献: OpenAlex, Semantic Scholar),
 // handled like a model provider's key on the 模型 page: write-only, stored in the agent's container.
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { api, cleanError, type PluginInfo, type PluginKey, type ToolPolicy } from '../bridge'
+import { api, ask, cleanError, type PluginInfo, type PluginKey, type ToolPolicy } from '../bridge'
 import { PanelIcons } from '../icons'
 import { useToast } from '../toasts'
 import { ToolPermissions, type ConnectorsHead } from './Connectors'
@@ -138,7 +138,7 @@ function PluginKeys({ plugin, onChanged }: { plugin: PluginInfo; onChanged: (upd
   }
 
   const remove = async (key: PluginKey) => {
-    if (!confirm(`删除 ${key.title} 的 key？`)) return
+    if (!(await ask(`删除 ${key.title} 的 key？`))) return
     try {
       const updated = await api.deletePluginKey(plugin.id, key.name)
       onChanged(updated)

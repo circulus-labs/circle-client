@@ -1,7 +1,7 @@
 // Settings dialog: a left nav and one pane at a time. Phones (iOS): a sheet that opens on a list of
 // the sections, each one a page of its own with a way back, the way iOS's own settings work.
 import { useEffect, useRef, useState } from 'react'
-import { api, type Account, type Binding, type Feature } from '../bridge'
+import { api, ask, type Account, type Binding, type Feature } from '../bridge'
 import { CloseIcon, BackIcon, ChevronIcon, NavIcons } from '../icons'
 import { Connectors, type ConnectorsHead } from './Connectors'
 import { Models } from './Models'
@@ -58,7 +58,7 @@ export function Settings({
   }, [open, list])
 
   const signOut = async () => {
-    if (!confirm('退出这台设备？服务器上会移除它，本机的对话缓存也会清掉。agent 里的对话不受影响。')) return
+    if (!(await ask('退出这台设备？服务器上会移除它，本机的对话缓存也会清掉。agent 里的对话不受影响。'))) return
     onSignOut()
   }
 
