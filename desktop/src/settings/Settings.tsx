@@ -58,7 +58,7 @@ export function Settings({
   }, [open, list])
 
   const signOut = async () => {
-    if (!(await ask('退出这台设备？服务器上会移除它，本机的对话缓存也会清掉。agent 里的对话不受影响。'))) return
+    if (!(await ask('退出这台设备？agent 会忘掉它，本机的对话缓存也会清掉。agent 里的对话不受影响。'))) return
     onSignOut()
   }
 
