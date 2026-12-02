@@ -2102,12 +2102,188 @@ body[data-platform='ios'] dialog.settings::backdrop {
   }
 }
 
-/* The native tab bar (any width): 62pt tall, its bottom 8pt into the home-indicator inset. */
-body[data-native-tabs] .app {
-  --tabbar-space: calc(env(safe-area-inset-bottom, 0px) + 62px);
+/* No bar at the bottom: the panels are in the drawer. The composer sits just above the home
+   indicator. */
+body[data-platform='ios'] .app {
+  --tabbar-space: calc(env(safe-area-inset-bottom, 0px) + 8px);
 }
-body[data-native-tabs] .dock {
+body[data-platform='ios'] .dock {
   bottom: var(--tabbar-space);
+}
+
+/* The menu button, top left: the same glass circle as the status pill beside it. */
+body[data-platform='ios'] .app .topbar .menu-button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--text);
+  background: var(--glass-fill);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-edge), var(--shadow-float);
+}
+
+/* The drawer: slides in from the left over a dimmed page, as in Muse. Panels are rows with icon
+   and label; settings is a round button at the bottom. */
+body[data-platform='ios'] .sidebar.drawer {
+  position: fixed;
+  z-index: 40;
+  inset: 0 auto 0 0;
+  width: min(84vw, 340px);
+  transform: translateX(-104%);
+  flex-direction: column;
+  align-items: stretch;
+  padding: calc(env(safe-area-inset-top, 0px) + 14px) 14px calc(env(safe-area-inset-bottom, 0px) + 14px);
+  border: none;
+  border-radius: 0 28px 28px 0;
+  background: var(--bg);
+  box-shadow: var(--shadow-float);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  transition: transform 0.32s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+body[data-platform='ios'] .sidebar.drawer[data-open] {
+  transform: none;
+}
+.drawer-backdrop {
+  position: fixed;
+  z-index: 39;
+  inset: 0;
+  background: rgb(0 0 0 / 0.22);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.32s ease-out;
+}
+.drawer-backdrop[data-open] {
+  opacity: 1;
+  pointer-events: auto;
+}
+body[data-platform='ios'] .sidebar.drawer .sidebar-logo {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  height: 52px;
+  padding: 0 10px;
+}
+body[data-platform='ios'] .sidebar.drawer .sidebar-logo .logo {
+  width: 34px;
+  height: 34px;
+}
+.sidebar-title {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.sidebar-section {
+  margin: 22px 12px 8px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+body[data-platform='ios'] .sidebar.drawer .sidebar-items {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  margin: 0;
+}
+body[data-platform='ios'] .sidebar.drawer .sidebar-item {
+  width: 100%;
+  min-width: 0;
+  height: 52px;
+  padding: 0 14px;
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: 14px;
+  border-radius: 999px;
+  color: var(--text);
+}
+body[data-platform='ios'] .sidebar.drawer .sidebar-item[aria-current='page'] {
+  background: var(--surface-2);
+}
+body[data-platform='ios'] .sidebar.drawer .stroke-icon {
+  width: 24px;
+  height: 24px;
+}
+body[data-platform='ios'] .sidebar.drawer .sidebar-label {
+  display: block;
+  font-size: 17px;
+  font-weight: 500;
+}
+body[data-platform='ios'] .sidebar.drawer .sidebar-badge {
+  box-shadow: 0 0 0 2px var(--bg);
+}
+body[data-platform='ios'] .sidebar.drawer .sidebar-settings {
+  width: 52px;
+  height: 52px;
+  margin-top: auto;
+  padding: 0;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: var(--shadow-float);
+}
+body[data-platform='ios'] .sidebar.drawer .sidebar-settings .sidebar-label {
+  display: none;
+}
+
+/* Settings on a phone: no section nav; the sheet opens on the list. */
+dialog.settings[data-list][open] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+dialog.settings[data-list] .pane-head h3 {
+  font-size: 28px;
+}
+.settings-list {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.list-group {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  /* Like the panes' own groups (.group), so the list and a section look alike. */
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  background: var(--bg);
+}
+.list-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 58px;
+  padding: 0 18px;
+  border-radius: 0;
+  color: var(--text);
+  font-size: 17px;
+  text-align: left;
+}
+.list-row + .list-row {
+  box-shadow: inset 0 0.5px 0 var(--border);
+}
+.list-row:active {
+  background: var(--border);
+}
+dialog.settings .list-row > svg:first-child {
+  width: 24px;
+  height: 24px;
+}
+.list-row .list-label {
+  flex: 1;
+}
+dialog.settings .list-row .chevron {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+.list-row.danger {
+  color: var(--danger);
 }
 
 /* The on-screen keyboard is up (src/keyboard.ts): the page fits the visible area above it instead

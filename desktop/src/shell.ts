@@ -6,14 +6,14 @@
 //
 // Another shell (a browser build, mobile) implements the same CircleBridge.
 import { AccountClient, CircleClient, type Platform, type TimelineItem } from '@circle/client-core'
-import { addPluginListener, Channel, invoke } from '@tauri-apps/api/core'
+import { Channel, invoke } from '@tauri-apps/api/core'
 import { fetch as nativeFetch } from '@tauri-apps/plugin-http'
 import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import NativeSocket, { type Message } from '@tauri-apps/plugin-websocket'
 import { getCurrent, onOpenUrl } from '@tauri-apps/plugin-deep-link'
 import { Format, cancel, checkPermissions, requestPermissions, scan } from '@tauri-apps/plugin-barcode-scanner'
-import type { AppState, CircleBridge, NativeTabs } from './bridge'
+import type { AppState, CircleBridge } from './bridge'
 
 interface AppInfo {
   platform: string
@@ -271,7 +271,6 @@ export async function createShell(): Promise<CircleBridge> {
 
   return {
     platform: info.platform,
-    nativeTabs: info.platform === 'ios' ? glassTabs() : undefined,
     state: async () => state(),
     probe: address => client.probe(address),
     inspectPairingCode: async code => client.inspectPairingCode(code),
@@ -401,13 +400,3 @@ function approvalSubject(toolName: string, args: string | undefined): string {
   return toolName
 }
 
-/** iOS: the Liquid Glass tab bar drawn by the native `glass` plugin (src-tauri/plugins/glass). */
-function glassTabs(): NativeTabs {
-  return {
-    set: (tabs, selected) => invoke('plugin:glass|set_tabs', { tabs, selected }),
-    onSelect: callback => {
-      const listener = addPluginListener<{ id: string }>('glass', 'select', event => callback(event.id))
-      return () => void listener.then(l => l.unregister()).catch(() => {})
-    },
-  }
-}

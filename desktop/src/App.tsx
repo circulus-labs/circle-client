@@ -35,6 +35,11 @@ export function App() {
   const [state, setState] = useState<AppState | null>(null)
   const [follow, setFollow] = useState(0)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  // Phones: the panels and settings live in a drawer behind the top bar's menu button.
+  const phone = api.platform === 'ios'
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const closeDrawer = useCallback(() => setDrawerOpen(false), [])
+  const drawer = useMemo(() => (phone ? { open: drawerOpen, onClose: closeDrawer } : undefined), [phone, drawerOpen, closeDrawer])
   const [viewing, setViewing] = useState<Attachment | null>(null)
   const [panel, setPanel] = useState<PanelId>(rememberedPanel)
 
@@ -128,9 +133,15 @@ export function App() {
   return (
     <>
       <div className="app" data-panel={shown}>
-        <Sidebar panels={panels} active={shown} badges={{ reminders: overdue }} onSelect={selectPanel} onSettings={() => setSettingsOpen(true)} />
+        <Sidebar panels={panels} active={shown} badges={{ reminders: overdue }} onSelect={selectPanel} onSettings={() => setSettingsOpen(true)} drawer={drawer} />
         <div className="app-main">
-          <TopBar status={status} binding={binding} onReconnect={() => void api.reconnect()} onSettings={() => setSettingsOpen(true)} />
+          <TopBar
+            status={status}
+            binding={binding}
+            onReconnect={() => void api.reconnect()}
+            onSettings={() => setSettingsOpen(true)}
+            {...(phone ? { onMenu: () => setDrawerOpen(true) } : {})}
+          />
           <Banner status={status} />
           {shown === 'chat' && (
             <Conversation items={state.items} ctx={ctx} running={running} follow={follow} dock={<Composer running={running} canDrop={!settingsOpen} onStop={onStop} />} />

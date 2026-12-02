@@ -2,7 +2,7 @@
 // under it for an offline or unusable agent.
 import { useEffect, useState } from 'react'
 import type { Binding, ConnectionStatus } from '../bridge'
-import { GearIcon, Logo } from '../icons'
+import { GearIcon, Logo, MenuIcon } from '../icons'
 
 const AGENT_LABELS: Record<string, string> = {
   offline: 'agent 离线',
@@ -23,7 +23,20 @@ function useTick(active: boolean): void {
   }, [active])
 }
 
-export function TopBar({ status, binding, onReconnect, onSettings }: { status: ConnectionStatus; binding: Binding | null; onReconnect: () => void; onSettings: () => void }) {
+export function TopBar({
+  status,
+  binding,
+  onReconnect,
+  onSettings,
+  onMenu,
+}: {
+  status: ConnectionStatus
+  binding: Binding | null
+  onReconnect: () => void
+  onSettings: () => void
+  /** Phones: a round menu button in place of the logo opens the drawer (panels and settings). */
+  onMenu?: () => void
+}) {
   useTick(status.phase === 'reconnecting')
   let state = 'connecting'
   let label = '连接中…'
@@ -46,10 +59,16 @@ export function TopBar({ status, binding, onReconnect, onSettings }: { status: C
   const title = binding ? `${binding.baseUrl} · ${status.phase === 'connected' ? (status.agent.model ?? '') : ''}` : ''
   return (
     <header className="topbar" data-tauri-drag-region>
-      <div className="brand" data-tauri-drag-region>
-        <Logo />
-        <span className="name">Circle</span>
-      </div>
+      {onMenu ? (
+        <button type="button" className="menu-button" aria-label="打开菜单" title="菜单" onClick={onMenu}>
+          <MenuIcon />
+        </button>
+      ) : (
+        <div className="brand" data-tauri-drag-region>
+          <Logo />
+          <span className="name">Circle</span>
+        </div>
+      )}
       {binding && (
         <div className="status" data-state={state} title={title}>
           <span className="dot" />

@@ -103,6 +103,7 @@ export function General({ binding, account, accountServer }: { binding: Binding;
   const [pairing, setPairing] = useState<{ code: string; expiresAt: number } | undefined>()
   const [pairingError, setPairingError] = useState('')
   const e2e = binding.e2e
+  const phone = api.platform === 'ios'
   // Devices are added with an end-to-end pairing code: on an end-to-end binding, or on the agent's
   // own Mac, which talks to the home server on loopback.
   const [canAddDevices, setCanAddDevices] = useState(Boolean(e2e))
@@ -155,8 +156,9 @@ export function General({ binding, account, accountServer }: { binding: Binding;
           <span className="value">{binding.device.name}</span>
         </div>
       </div>
-      <AccountSection account={account} accountServer={accountServer} />
-      {canAddDevices && (
+      {/* A phone only joins: accounts and adding devices are the agent's own Mac's business. */}
+      {!phone && <AccountSection account={account} accountServer={accountServer} />}
+      {canAddDevices && !phone && (
         <>
           <h4>添加设备</h4>
           <div className="group">

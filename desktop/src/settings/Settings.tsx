@@ -1,7 +1,8 @@
-// Settings dialog: a left nav and one pane at a time.
+// Settings dialog: a left nav and one pane at a time. Phones (iOS): a sheet that opens on a list of
+// the sections, each one a page of its own with a way back, the way iOS's own settings work.
 import { useEffect, useRef, useState } from 'react'
-import type { Account, Binding, Feature } from '../bridge'
-import { CloseIcon, BackIcon, NavIcons } from '../icons'
+import { api, type Account, type Binding, type Feature } from '../bridge'
+import { CloseIcon, BackIcon, ChevronIcon, NavIcons } from '../icons'
 import { Connectors, type ConnectorsHead } from './Connectors'
 import { Models } from './Models'
 import { Plugins } from './Plugins'
@@ -37,7 +38,9 @@ export function Settings({
   onSignOut: () => void
 }) {
   const ref = useRef<HTMLDialogElement>(null)
-  const [pane, setPane] = useState<Pane>('general')
+  const list = api.platform === 'ios'
+  // On the list (phones), no section is open.
+  const [pane, setPane] = useState<Pane | null>(list ? null : 'general')
   // The connectors and plugins panes can open one item's page; each reports its title and a way back.
   const [head, setHead] = useState<ConnectorsHead | null>(null)
   const [pluginHead, setPluginHead] = useState<ConnectorsHead | null>(null)
@@ -47,11 +50,12 @@ export function Settings({
   useEffect(() => {
     const dialog = ref.current!
     if (open && !dialog.open) {
+      if (list) setPane(null)
       dialog.showModal()
       // showModal focuses the first nav item and Chromium draws its focus ring; start on the dialog instead.
       dialog.focus()
     } else if (!open && dialog.open) dialog.close()
-  }, [open])
+  }, [open, list])
 
   const signOut = async () => {
     if (!confirm('退出这台设备？服务器上会移除它，本机的对话缓存也会清掉。agent 里的对话不受影响。')) return
@@ -59,37 +63,61 @@ export function Settings({
   }
 
   const sub = pane === 'connectors' ? head : pane === 'plugins' ? pluginHead : pane === 'secrets' ? secretsHead : null
+  const shownPanes = PANES.filter(p => !p.feature || features.includes(p.feature))
+  // The way back: out of an item's page, else (phones) to the list.
+  const back = sub ? sub.back : list && pane ? () => setPane(null) : null
   return (
-    <dialog ref={ref} className="settings" aria-labelledby="settings-title" tabIndex={-1} onClose={onClose}>
-      <nav className="settings-nav" aria-label="设置分类">
-        <h2 id="settings-title">设置</h2>
-        {PANES.filter(p => !p.feature || features.includes(p.feature)).map(p => (
-          <button key={p.id} type="button" className="nav-item" aria-current={pane === p.id ? 'page' : undefined} onClick={() => setPane(p.id)}>
-            {NavIcons[p.id]}
-            <span>{p.title}</span>
+    <dialog ref={ref} className="settings" data-list={list || undefined} aria-labelledby="settings-title" tabIndex={-1} onClose={onClose}>
+      {!list && (
+        <nav className="settings-nav" aria-label="设置分类">
+          <h2 id="settings-title">设置</h2>
+          {shownPanes.map(p => (
+            <button key={p.id} type="button" className="nav-item" aria-current={pane === p.id ? 'page' : undefined} onClick={() => setPane(p.id)}>
+              {NavIcons[p.id]}
+              <span>{p.title}</span>
+            </button>
+          ))}
+          <span className="spacer" />
+          <button type="button" className="nav-item danger" onClick={signOut}>
+            {NavIcons.signOut}
+            <span>退出</span>
           </button>
-        ))}
-        <span className="spacer" />
-        <button type="button" className="nav-item danger" onClick={signOut}>
-          {NavIcons.signOut}
-          <span>退出</span>
-        </button>
-      </nav>
+        </nav>
+      )}
 
       <div className="settings-main">
         <header className="pane-head">
           <div className="pane-title">
-            {sub && (
-              <button type="button" className="icon back" aria-label={pane === 'plugins' ? '返回插件列表' : pane === 'connectors' ? '返回连接器列表' : '返回'} title="返回" onClick={sub.back}>
+            {back && (
+              <button type="button" className="icon back" aria-label={sub ? (pane === 'plugins' ? '返回插件列表' : pane === 'connectors' ? '返回连接器列表' : '返回') : '返回设置'} title="返回" onClick={back}>
                 <BackIcon />
               </button>
             )}
-            <h3>{sub ? sub.title : PANES.find(p => p.id === pane)!.title}</h3>
+            {pane === null ? <h3 id="settings-title">设置</h3> : <h3>{sub ? sub.title : PANES.find(p => p.id === pane)!.title}</h3>}
           </div>
           <button type="button" className="icon close" aria-label="关闭设置" title="关闭" onClick={onClose}>
             <CloseIcon />
           </button>
         </header>
+        {open && pane === null && (
+          <div className="pane settings-list">
+            <div className="list-group">
+              {shownPanes.map(p => (
+                <button key={p.id} type="button" className="list-row" onClick={() => setPane(p.id)}>
+                  {NavIcons[p.id]}
+                  <span className="list-label">{p.title}</span>
+                  <ChevronIcon open={false} />
+                </button>
+              ))}
+            </div>
+            <div className="list-group">
+              <button type="button" className="list-row danger" onClick={signOut}>
+                {NavIcons.signOut}
+                <span className="list-label">退出这台设备</span>
+              </button>
+            </div>
+          </div>
+        )}
         {open && pane === 'general' && <General binding={binding} account={account} accountServer={accountServer} />}
         {open && pane === 'models' && <Models active />}
         {/* Always mounted, so a pending authorization keeps polling while you look elsewhere. */}
