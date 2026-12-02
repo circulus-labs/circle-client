@@ -38,6 +38,9 @@ export function TopBar({
   onMenu?: () => void
 }) {
   useTick(status.phase === 'reconnecting')
+  // Phones: no separate reconnect button; while reconnecting the status pill itself is one.
+  const phone = onMenu !== undefined
+  const tapToReconnect = phone && status.phase === 'reconnecting'
   let state = 'connecting'
   let label = '连接中…'
   switch (status.phase) {
@@ -48,7 +51,13 @@ export function TopBar({
     case 'reconnecting': {
       state = 'disconnected'
       const left = Math.max(0, Math.ceil((status.nextRetryAt - Date.now()) / 1000))
-      label = left > 0 ? `${status.detail ?? '连接断开'}，${left} 秒后重试` : '正在重连…'
+      if (phone) {
+        // A phone's top bar has room for a few words: the reason's last part and the countdown.
+        const reason = (status.detail ?? '连接断开').split('：').pop()
+        label = left > 0 ? `${reason} · ${left} 秒` : '正在重连…'
+      } else {
+        label = left > 0 ? `${status.detail ?? '连接断开'}，${left} 秒后重试` : '正在重连…'
+      }
       break
     }
     case 'needs-attention':
@@ -69,14 +78,20 @@ export function TopBar({
           <span className="name">Circle</span>
         </div>
       )}
-      {binding && (
-        <div className="status" data-state={state} title={title}>
-          <span className="dot" />
-          <span className="status-text">{label}</span>
-        </div>
-      )}
+      {binding &&
+        (tapToReconnect ? (
+          <button type="button" className="status" data-state={state} aria-label={`${status.detail ?? '连接断开'}，点按立即重连`} onClick={onReconnect}>
+            <span className="dot" />
+            <span className="status-text">{label}</span>
+          </button>
+        ) : (
+          <div className="status" data-state={state} title={title}>
+            <span className="dot" />
+            <span className="status-text">{label}</span>
+          </div>
+        ))}
       <div className="actions">
-        {status.phase === 'reconnecting' && (
+        {status.phase === 'reconnecting' && !phone && (
           <button className="ghost" onClick={onReconnect}>
             立即重连
           </button>

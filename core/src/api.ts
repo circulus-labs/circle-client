@@ -30,6 +30,9 @@ import type {
   ToolPolicyRequest,
 } from '@circle/protocol'
 
+/** A failed request's reason: native fetch shells reject with a bare string, not an Error. */
+const reason = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -200,7 +203,7 @@ export class GatewayApi {
     try {
       res = await this.fetchImpl(`${this.baseUrl}/v1/papers/${encodeURIComponent(id)}/pdf`, { headers: this.auth(), signal: AbortSignal.timeout(120_000) })
     } catch (error) {
-      throw new ApiError(0, `连不上服务器：${(error as Error).message}`)
+      throw new ApiError(0, `连不上服务器：${reason(error)}`)
     }
     if (!res.ok) {
       const body = (await res.json().catch(() => ({}))) as any
@@ -229,7 +232,7 @@ export class GatewayApi {
         signal: AbortSignal.timeout(300_000),
       })
     } catch (error) {
-      throw new ApiError(0, `连不上服务器：${(error as Error).message}`)
+      throw new ApiError(0, `连不上服务器：${reason(error)}`)
     }
     const body = (await res.json().catch(() => ({}))) as any
     if (res.status === 404) throw new ApiError(404, '这个服务器还不支持附件，请先更新 circle-gateway。')
@@ -244,7 +247,7 @@ export class GatewayApi {
     try {
       res = await this.fetchImpl(`${this.baseUrl}/v1/attachments/${encodeURIComponent(id)}`, { headers: this.auth(), signal: AbortSignal.timeout(120_000) })
     } catch (error) {
-      throw new ApiError(0, `连不上服务器：${(error as Error).message}`)
+      throw new ApiError(0, `连不上服务器：${reason(error)}`)
     }
     if (!res.ok) throw new ApiError(res.status, res.status === 404 ? '附件不在服务器上了。' : `HTTP ${res.status}`)
     return { data: await res.arrayBuffer(), mimeType: res.headers.get('content-type') ?? 'application/octet-stream' }
@@ -267,7 +270,7 @@ export class GatewayApi {
         signal: AbortSignal.timeout(15_000),
       })
     } catch (error) {
-      throw new ApiError(0, `连不上服务器：${(error as Error).message}`)
+      throw new ApiError(0, `连不上服务器：${reason(error)}`)
     }
     const data = (await res.json().catch(() => ({}))) as any
     if (!res.ok) throw new ApiError(res.status, data?.message ?? data?.error ?? `HTTP ${res.status}`)

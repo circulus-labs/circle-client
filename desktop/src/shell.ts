@@ -194,13 +194,34 @@ export async function createShell(): Promise<CircleBridge> {
     return account.freshAccessToken().catch(() => undefined)
   }
 
-  const connectLocalAgent = async (deviceName: string, onStep: (step: string) => void): Promise<AppState> => {
-    onStep('正在启动本机 agent…')
-    // The agent runs on this Mac: talk to it on loopback. Only other devices go through the relay.
-    const { address, setupCode } = await invoke<{ address: string; setupCode: string }>('bootstrap_local_agent')
-    onStep('正在连接本机 agent…')
-    await client.pair(address, setupCode, deviceName)
-    return state()
+  // The agent bundled with this app (macOS) runs on this Mac: the window talks to it on loopback,
+  // never through the relay. Only other devices go through the relay.
+  let localPairing: Promise<AppState> | undefined
+  const connectLocalAgent = (deviceName: string, onStep: (step: string) => void): Promise<AppState> =>
+    (localPairing ??= (async () => {
+      onStep('正在启动本机 agent…')
+      const { address, setupCode } = await invoke<{ address: string; setupCode: string }>('bootstrap_local_agent')
+      onStep('正在连接本机 agent…')
+      await client.pair(address, setupCode, deviceName)
+      return state()
+    })().finally(() => (localPairing = undefined)))
+
+  /**
+   * Every launch: start the bundled agent, then connect to it. A binding from an older build that
+   * went through the relay, or to a port the agent no longer uses, is replaced by a loopback one.
+   * Without a binding the welcome screen pairs (connectLocalAgent).
+   */
+  const keepLocalAgent = async (tries = 4): Promise<void> => {
+    const binding = client.binding
+    if (!info.hasBundledAgent || !binding) return
+    try {
+      const address = await invoke<string>('start_local_agent')
+      if (!binding.e2e && binding.baseUrl === address) client.reconnectNow()
+      else await connectLocalAgent(binding.device.name, () => {})
+    } catch (e) {
+      console.warn('local agent', e)
+      if (tries > 1) setTimeout(() => void keepLocalAgent(tries - 1), 3000)
+    }
   }
 
   // A pairing code opened from outside (the system camera, a link). Only ever shown, never used
@@ -268,6 +289,7 @@ export async function createShell(): Promise<CircleBridge> {
   })
 
   await client.start()
+  void keepLocalAgent()
 
   return {
     platform: info.platform,
@@ -377,7 +399,8 @@ export async function createShell(): Promise<CircleBridge> {
     accountLogout: () => account.logout(),
     accountLogoutAll: () => account.logoutAll(),
     onAccount: callback => account.on('account', callback),
-    reconnect: async () => client.reconnectNow(),
+    // The bundled agent may have stopped: start it again first.
+    reconnect: async () => (info.hasBundledAgent && client.binding ? keepLocalAgent() : client.reconnectNow()),
     onStatus: callback => client.on('status', callback),
     onItems: callback => client.on('items', callback),
     onReset: callback => client.on('reset', callback),

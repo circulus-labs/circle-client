@@ -4,6 +4,8 @@
 // / opener plugins, and (on macOS all-in-one builds) automatic supervision of the bundled
 // `~/.circle/workspace`-sandboxed local Circle Agent.
 use std::fs;
+use std::net::{SocketAddr, TcpStream};
+use std::sync::OnceLock;
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -113,7 +115,8 @@ fn set_mode(path: &Path, mode: u32) {
     let _ = (path, mode);
 }
 
-fn spawn_agent_runner(runtime_dir: &Path, state_dir: &Path) -> Result<(), String> {
+/// Starts the runner; returns its process id.
+fn spawn_agent_runner(runtime_dir: &Path, state_dir: &Path) -> Result<u32, String> {
     let run_dir = state_dir.join("run");
     let workspace_dir = state_dir.join("workspace");
     fs::create_dir_all(&run_dir).map_err(|e| e.to_string())?;
@@ -131,7 +134,7 @@ fn spawn_agent_runner(runtime_dir: &Path, state_dir: &Path) -> Result<(), String
 
     let node = runtime_dir.join("bin").join("node");
     let runner = runtime_dir.join("macos").join("runner.mjs");
-    Command::new(&node)
+    let child = Command::new(&node)
         .arg(&runner)
         .arg("--state-dir")
         .arg(state_dir)
@@ -143,34 +146,47 @@ fn spawn_agent_runner(runtime_dir: &Path, state_dir: &Path) -> Result<(), String
         .stderr(Stdio::from(err_file))
         .spawn()
         .map_err(|e| format!("无法启动本地 Agent 运行时：{e}"))?;
-    Ok(())
+    Ok(child.id())
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct LocalAgent {
-    /// The home server's loopback entry: this Mac talks to its own agent here, not through the relay.
-    address: String,
-    setup_code: String,
+/// The loopback address of the agent this app started, while it still answers.
+static LOCAL_AGENT: OnceLock<tauri::async_runtime::Mutex<Option<String>>> = OnceLock::new();
+
+/// True while something listens at `http://host:port`.
+fn answers(address: &str) -> bool {
+    address
+        .strip_prefix("http://")
+        .and_then(|rest| rest.split('/').next())
+        .and_then(|host| host.parse::<SocketAddr>().ok())
+        .is_some_and(|addr| TcpStream::connect_timeout(&addr, Duration::from_millis(500)).is_ok())
 }
 
-/// Starts the bundled agent and hands back what pairs this app with it directly on loopback.
-#[tauri::command]
-async fn bootstrap_local_agent<R: Runtime>(app: AppHandle<R>) -> Result<LocalAgent, String> {
-    let runtime_dir = find_agent_runtime(&app).ok_or_else(|| "当前安装包未内置本地 Agent 运行时。".to_string())?;
+/// Starts the bundled agent (once per run of the app; again if it went away) and returns the home
+/// server's loopback entry: this Mac talks to its own agent there, not through the relay. The
+/// runner stops a stale runner left from an earlier run, and quits when this app does.
+async fn ensure_local_agent<R: Runtime>(app: &AppHandle<R>) -> Result<String, String> {
+    let mut running = LOCAL_AGENT.get_or_init(Default::default).lock().await;
+    if let Some(address) = running.as_ref().filter(|a| answers(a)) {
+        return Ok(address.clone());
+    }
+    *running = None;
+    let runtime_dir = find_agent_runtime(app).ok_or_else(|| "当前安装包未内置本地 Agent 运行时。".to_string())?;
     let state_dir = circle_state_dir()?;
     fs::create_dir_all(&state_dir).map_err(|e| e.to_string())?;
     set_mode(&state_dir, 0o700);
 
     let status_file = state_dir.join("run").join("status.json");
     let _ = fs::remove_file(&status_file);
-    spawn_agent_runner(&runtime_dir, &state_dir)?;
+    let pid = spawn_agent_runner(&runtime_dir, &state_dir)?;
 
+    // Only the status our runner writes: a runner from an earlier run, still shutting down, may
+    // write its own (with an address about to go away).
     let deadline = Instant::now() + Duration::from_secs(30);
     let address = loop {
         let address = fs::read_to_string(&status_file)
             .ok()
             .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+            .filter(|v| v.get("pid").and_then(Value::as_u64) == Some(u64::from(pid)))
             .and_then(|v| v.get("clientUrl").and_then(|u| u.as_str()).map(str::to_string));
         if let Some(address) = address {
             break address;
@@ -180,7 +196,28 @@ async fn bootstrap_local_agent<R: Runtime>(app: AppHandle<R>) -> Result<LocalAge
         }
         tauri::async_runtime::spawn_blocking(|| std::thread::sleep(Duration::from_millis(200))).await.ok();
     };
+    *running = Some(address.clone());
+    Ok(address)
+}
 
+#[tauri::command]
+async fn start_local_agent<R: Runtime>(app: AppHandle<R>) -> Result<String, String> {
+    ensure_local_agent(&app).await
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LocalAgent {
+    address: String,
+    setup_code: String,
+}
+
+/// Starts the bundled agent and hands back what pairs this app with it directly on loopback.
+#[tauri::command]
+async fn bootstrap_local_agent<R: Runtime>(app: AppHandle<R>) -> Result<LocalAgent, String> {
+    let address = ensure_local_agent(&app).await?;
+    let runtime_dir = find_agent_runtime(&app).ok_or_else(|| "当前安装包未内置本地 Agent 运行时。".to_string())?;
+    let state_dir = circle_state_dir()?;
     // A one-time setup code, written straight into the home server's store (only this user can).
     let output = Command::new(runtime_dir.join("bin").join("node"))
         .arg(runtime_dir.join("home").join("dist").join("bin.js"))
@@ -390,6 +427,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             app_info,
             bootstrap_local_agent,
+            start_local_agent,
             store_get,
             store_set,
             store_delete,
