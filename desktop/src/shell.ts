@@ -4,8 +4,9 @@
 // whose requests go out from Rust (no CORS, no mixed-content blocking, and the WebSocket can
 // send `Authorization: Bearer` like the other native clients).
 //
-// Another shell (a browser build, mobile) implements the same CircleBridge.
-import { AccountClient, CircleClient, type Platform, type TimelineItem } from '@circle/client-core'
+// What the page does with them (CircleBridge over @circle/client-core) is shared with the web app
+// shell (web-shell.ts), in shell-common.ts.
+import type { Platform } from '@circle/client-core'
 import { addPluginListener, Channel, invoke } from '@tauri-apps/api/core'
 import { confirm, message as notice } from '@tauri-apps/plugin-dialog'
 import { fetch as nativeFetch } from '@tauri-apps/plugin-http'
@@ -14,7 +15,8 @@ import { openUrl } from '@tauri-apps/plugin-opener'
 import NativeSocket, { type Message } from '@tauri-apps/plugin-websocket'
 import { getCurrent, onOpenUrl } from '@tauri-apps/plugin-deep-link'
 import { Format, cancel, checkPermissions, requestPermissions, scan } from '@tauri-apps/plugin-barcode-scanner'
-import type { AppState, CircleBridge, NativeTabs } from './bridge'
+import type { CircleBridge, NativeTabs } from './bridge'
+import { createBridge } from './shell-common'
 
 interface AppInfo {
   platform: string
@@ -169,219 +171,25 @@ export async function createShell(): Promise<CircleBridge> {
     client: { name: 'circle-desktop', version: info.version, platform: info.platform === 'macos' ? 'macos' : info.platform },
   }
   const mobile = info.platform === 'ios' || info.platform === 'android'
-  const client = new CircleClient(platform)
-  const account = new AccountClient(platform)
-  await account.start()
-  // circle-server's address: the last one used, else the public one (CIRCLE_CLOUD_URL overrides it).
-  let accountServer = (await account.lastServer()) ?? info.defaultCloudUrl
-  account.on('account', a => void (a && (accountServer = a.server)))
-
-  const state = (): AppState => ({
-    status: client.status,
-    binding: client.binding,
-    items: client.items(),
-    defaults: { address: info.defaultAddress, deviceName: info.defaultDeviceName, accountServer, localAgent: info.hasBundledAgent },
-    account: account.account,
-    features: client.features(),
-    reminders: client.reminders(),
-    papers: client.papers(),
-  })
-
-  /** The account's token, for pairing through its own relay only: a pairing code can name any server. */
-  const relayToken = async (code: string): Promise<string | undefined> => {
-    if (!account.account) return undefined
-    const { gateway } = client.inspectPairingCode(code)
-    if (new URL(gateway).origin !== new URL(account.account.server).origin) return undefined
-    return account.freshAccessToken().catch(() => undefined)
-  }
-
-  // The agent bundled with this app (macOS) runs on this Mac: the window talks to it on loopback,
-  // never through the relay. Only other devices go through the relay.
-  let localPairing: Promise<AppState> | undefined
-  const connectLocalAgent = (deviceName: string, onStep: (step: string) => void): Promise<AppState> =>
-    (localPairing ??= (async () => {
-      onStep('正在启动本机 agent…')
-      const { address, setupCode } = await invoke<{ address: string; setupCode: string }>('bootstrap_local_agent')
-      onStep('正在连接本机 agent…')
-      await client.pair(address, setupCode, deviceName)
-      return state()
-    })().finally(() => (localPairing = undefined)))
-
-  /**
-   * Every launch: start the bundled agent, then connect to it. A binding from an older build that
-   * went through the relay, or to a port the agent no longer uses, is replaced by a loopback one.
-   * Without a binding the welcome screen pairs (connectLocalAgent).
-   */
-  const keepLocalAgent = async (tries = 4): Promise<void> => {
-    const binding = client.binding
-    if (!info.hasBundledAgent || !binding) return
-    try {
-      const address = await invoke<string>('start_local_agent')
-      if (!binding.e2e && binding.baseUrl === address) client.reconnectNow()
-      else await connectLocalAgent(binding.device.name, () => {})
-    } catch (e) {
-      console.warn('local agent', e)
-      if (tries > 1) setTimeout(() => void keepLocalAgent(tries - 1), 3000)
-    }
-  }
-
-  // A pairing code opened from outside (the system camera, a link). Only ever shown, never used
-  // before the person confirms it: any web page can open a circle:// link.
-  let openedCode: string | undefined
-  const openedListeners = new Set<(code: string) => void>()
-  const opened = (urls: string[] | null) => {
-    const code = urls?.find(u => u.startsWith('circle://pair'))
-    if (!code) return
-    openedCode = code
-    openedListeners.forEach(l => l(code))
-  }
-  if (mobile) {
-    await onOpenUrl(opened).catch(() => {})
-    opened(await getCurrent().catch(() => null))
-  }
-
-  // ---- attention: system notifications while the window is in the background, dock badge
   let mayNotify: boolean | undefined
-  const agentAnswers = () => client.status.phase === 'connected' && (client.status.agent.state === 'idle' || client.status.agent.state === 'running')
-  // On a phone the app is either on screen or not; WKWebView reports no focus until the first
-  // tap, which would ask for notification permission right at launch.
-  const inForeground = () => document.visibilityState === 'visible' && (mobile || document.hasFocus())
-  const notify = async (items: TimelineItem[]) => {
-    if (inForeground()) return
-    mayNotify ??= (await isPermissionGranted()) || (await requestPermission()) === 'granted'
-    if (!mayNotify) return
-    for (const item of items) {
-      let body: string | undefined
-      if (item.kind === 'card' && item.status === 'open') {
-        body =
-          item.card.kind === 'approval'
-            ? `需要你批准：${approvalSubject(item.card.toolName, item.card.args)}`
-            : item.card.kind === 'credential'
-              ? `需要登录信息：${item.card.name ?? new URL(item.card.origin).host}`
-              : (item.card.questions[0]?.question ?? '需要你选择')
-      } else if (item.kind === 'assistant' && Date.now() - item.time < 10_000) {
-        body = item.text.slice(0, 140)
-      } else if (item.kind === 'reminder' && Date.now() - item.time < 60_000 && !agentAnswers()) {
-        // Normally the agent's own message about it is the notification; with the agent away, say it ourselves.
-        body = `提醒：${item.reminder.title}`
-      }
-      if (body) sendNotification({ title: 'Circle', body })
-    }
-  }
-  const updateBadge = () => void invoke('set_badge', { count: client.items().filter(i => i.kind === 'card' && i.status === 'open').length }).catch(() => {})
-  client.on('items', items => {
-    void notify(items).catch(() => {})
-    updateBadge()
-  })
-  client.on('reset', updateBadge)
-
-  // After sleep or a network change the socket may be dead without anyone noticing yet.
-  window.addEventListener('online', () => client.reconnectNow())
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') client.reconnectNow()
-  })
-
-  // Links in replies open in the system browser, never in the app window.
-  document.addEventListener('click', event => {
-    const link = (event.target as HTMLElement | null)?.closest?.('a[href]') as HTMLAnchorElement | null
-    if (!link) return
-    event.preventDefault()
-    if (/^(https?|mailto):/.test(link.href)) void openUrl(link.href)
-  })
-
-  await client.start()
-  void keepLocalAgent()
-
-  return {
-    platform: info.platform,
+  return createBridge({
+    info,
+    platform,
+    notify: async body => {
+      mayNotify ??= (await isPermissionGranted()) || (await requestPermission()) === 'granted'
+      if (mayNotify) sendNotification({ title: 'Circle', body })
+    },
+    setBadge: count => void invoke('set_badge', { count }).catch(() => {}),
+    openUrl: url => openUrl(url),
+    saveFile: (data, name) => invoke<boolean>('save_attachment', new Uint8Array(data), { headers: { 'x-name': encodeURIComponent(name) } }),
     nativeTabs: info.platform === 'ios' ? glassTabs() : undefined,
-    state: async () => state(),
-    probe: address => client.probe(address),
-    inspectPairingCode: async code => client.inspectPairingCode(code),
-    pairE2E: async (code, name) => {
-      await client.pairE2E(code, name, await relayToken(code))
-      return state()
-    },
-    pairingCode: () => client.createPairingCode(),
-    secrets: () => client.secrets(),
-    createSecret: input => client.createSecret(input),
-    setSecret: (id, input) => client.setSecret(id, input),
-    answerCredential: (cardId, answer) => client.answerCredential(cardId, answer),
-    deleteSecret: id => client.deleteSecret(id),
-    watchBrowser: (onMessage, onClose) => {
-      let socket: WebSocket
-      try {
-        socket = client.openBrowserView()
-      } catch {
-        queueMicrotask(onClose)
-        return () => {}
-      }
-      socket.onmessage = event => {
-        try {
-          onMessage(JSON.parse(String(event.data)))
-        } catch {
-          // a broken frame: skip it
+    localAgent: info.hasBundledAgent
+      ? {
+          bootstrap: () => invoke<{ address: string; setupCode: string }>('bootstrap_local_agent'),
+          start: () => invoke<string>('start_local_agent'),
         }
-      }
-      socket.onclose = () => onClose()
-      return () => {
-        socket.onclose = null
-        socket.close()
-      }
-    },
-    pair: async (address, code, name) => {
-      await client.pair(address, code, name)
-      return state()
-    },
-    send: async (text, attachments) => client.send(text, attachments),
-    upload: (data, name, type) => client.uploadAttachment(new Uint8Array(data), name, type),
-    attachment: id => client.attachmentData(id),
-    saveAttachment: async (id, name) => {
-      const { data } = await client.attachmentData(id)
-      return invoke<boolean>('save_attachment', new Uint8Array(data), { headers: { 'x-name': encodeURIComponent(name) } })
-    },
-    answer: async (cardId, response) => client.answer(cardId, response),
-    abort: async () => client.abort(),
-    devices: () => client.devices(),
-    revoke: id => client.revoke(id),
-    connectors: () => client.connectors(),
-    connect: async id => {
-      const started = await client.connectConnector(id)
-      // Only ever hand the system browser an https consent page from the server.
-      if (new URL(started.url).protocol !== 'https:') throw new Error('服务器给的授权地址不安全，没有打开。')
-      await openUrl(started.url)
-      return started
-    },
-    disconnect: id => client.disconnectConnector(id),
-    createReminder: input => client.createReminder(input),
-    updateReminder: (id, patch) => client.updateReminder(id, patch),
-    deleteReminder: id => client.deleteReminder(id),
-    paperPdf: id => client.paperPdf(id),
-    paperDocument: (kind, name) => client.paperDocument(kind, name),
-    setToolPolicy: (id, tool, policy) => client.setToolPolicy(id, tool, policy),
-    plugins: () => client.plugins(),
-    setPluginEnabled: (id, enabled) => client.setPluginEnabled(id, enabled),
-    setPluginToolPolicy: (id, tool, policy) => client.setPluginToolPolicy(id, tool, policy),
-    setPluginKey: (id, name, value) => client.setPluginKey(id, name, value),
-    deletePluginKey: (id, name) => client.deletePluginKey(id, name),
-    settings: () => client.settings(),
-    updateSettings: patch => client.updateSettings(patch),
-    setCredential: (name, value) => client.setCredential(name, value),
-    deleteCredential: name => client.deleteCredential(name),
-    models: () => client.models(),
-    signOut: async () => {
-      await client.signOut()
-      return state()
-    },
-    accountRegister: (server, email, password, invite) => account.register(server, email, password, invite),
-    accountRules: server => account.rules(server),
-    connectLocalAgent,
-    onPairingLink: callback => {
-      openedListeners.add(callback)
-      if (openedCode) callback(openedCode)
-      return () => void openedListeners.delete(callback)
-    },
-    clearPairingLink: () => void (openedCode = undefined),
+      : undefined,
+    pairingLinks: mobile ? { listen: async callback => void (await onOpenUrl(callback)), current: () => getCurrent() } : undefined,
     confirm: message => confirm(message, { title: 'Circle', kind: 'warning', okLabel: '确定', cancelLabel: '取消' }),
     alert: async text => void (await notice(text, { title: 'Circle', okLabel: '好' })),
     scanner: mobile
@@ -396,35 +204,7 @@ export async function createShell(): Promise<CircleBridge> {
           cancel: () => cancel(),
         }
       : undefined,
-    accountVerify: code => account.verify(code),
-    accountLogin: (server, email, password) => account.login(server, email, password),
-    accountProfile: () => account.profile(),
-    accountLogout: () => account.logout(),
-    accountLogoutAll: () => account.logoutAll(),
-    onAccount: callback => account.on('account', callback),
-    // The bundled agent may have stopped: start it again first.
-    reconnect: async () => (info.hasBundledAgent && client.binding ? keepLocalAgent() : client.reconnectNow()),
-    onStatus: callback => client.on('status', callback),
-    onItems: callback => client.on('items', callback),
-    onReset: callback => client.on('reset', callback),
-    onToast: callback => client.on('toast', callback),
-    onBinding: callback => client.on('binding', callback),
-    onFeatures: callback => client.on('features', callback),
-    onReminders: callback => client.on('reminders', callback),
-    onSettings: callback => client.on('settings', callback),
-    onPapers: callback => client.on('papers', callback),
-  }
-}
-
-/** The command for a bash approval, else the tool name. */
-function approvalSubject(toolName: string, args: string | undefined): string {
-  try {
-    const parsed = JSON.parse(args ?? '{}')
-    if (toolName === 'bash' && typeof parsed?.command === 'string') return parsed.command.slice(0, 120)
-  } catch {
-    // arguments that are not JSON: fall back to the tool name
-  }
-  return toolName
+  })
 }
 
 /** iOS: the Liquid Glass tab bar drawn by the native `glass` plugin (src-tauri/plugins/glass). */
