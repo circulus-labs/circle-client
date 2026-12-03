@@ -2426,7 +2426,9 @@ body[data-platform='ios'] .app {
   --tabbar-space: calc(env(safe-area-inset-bottom, 0px) + 8px);
 }
 body[data-platform='ios'] .dock {
-  bottom: var(--tabbar-space);
+  /* Something short over the bottom of the page (an iPad's shortcut and candidate bar with a
+     hardware keyboard, see keyboard.ts): the composer sits above it. */
+  bottom: max(var(--tabbar-space), calc(var(--keyboard-inset, 0px) + 8px));
 }
 /* With the native tab bar (62pt tall, its bottom 8pt into the home-indicator inset) the composer
    and the last rows sit above it. */
@@ -2534,6 +2536,10 @@ body[data-platform='ios'] .sidebar.drawer .sidebar-item {
   min-width: 0;
   height: 52px;
   padding: 0 14px;
+  /* A row on every width: .sidebar-item is a grid of one cell (the rail), and only the narrow
+     tab-bar layout below 640px made it flex, so on an iPad the label fell under the icon. */
+  display: flex;
+  align-items: center;
   flex-direction: row;
   justify-content: flex-start;
   gap: 14px;

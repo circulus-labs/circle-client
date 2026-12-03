@@ -10,8 +10,10 @@
 // height); app.css sizes the page to it and lets the composer sit on the keyboard. The document is
 // held at the top, as it is everywhere else (the page itself never scrolls; see style.css).
 //
-// A hardware keyboard on its own does not count: no on-screen keyboard comes up, the visual
-// viewport keeps its size, and the tab bar stays in view, so its space stays reserved.
+// A hardware keyboard does not bring the keyboard up, but on an iPad it still shows a bar (the
+// shortcuts, and the candidates of an input method) along the bottom. That is too short to fit the
+// page to: the tab bar stays in view. It sets `--keyboard-inset` (how much it covers) instead, and
+// the composer sits above it.
 
 /** More of the screen covered than this is the on-screen keyboard, not a toolbar or rounding. */
 const KEYBOARD_MIN_HEIGHT = 120
@@ -25,10 +27,13 @@ export function fitToKeyboard(): void {
     cancelAnimationFrame(frame)
     frame = requestAnimationFrame(() => {
       const visible = Math.round(viewport.height)
-      const up = root.clientHeight - visible > KEYBOARD_MIN_HEIGHT
+      const covered = root.clientHeight - visible - Math.round(viewport.offsetTop)
+      const up = covered > KEYBOARD_MIN_HEIGHT
       document.body.toggleAttribute('data-keyboard', up)
       if (up) document.body.style.setProperty('--keyboard-viewport', `${visible}px`)
       else document.body.style.removeProperty('--keyboard-viewport')
+      if (!up && covered > 0) document.body.style.setProperty('--keyboard-inset', `${covered}px`)
+      else document.body.style.removeProperty('--keyboard-inset')
       if (window.scrollY !== 0) window.scrollTo(0, 0)
     })
   }
