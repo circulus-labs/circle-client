@@ -8,10 +8,13 @@
 // shell (web-shell.ts), in shell-common.ts.
 import type { Platform } from '@circle/client-core'
 import { addPluginListener, Channel, invoke } from '@tauri-apps/api/core'
+import { confirm, message as notice } from '@tauri-apps/plugin-dialog'
 import { fetch as nativeFetch } from '@tauri-apps/plugin-http'
 import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import NativeSocket, { type Message } from '@tauri-apps/plugin-websocket'
+import { getCurrent, onOpenUrl } from '@tauri-apps/plugin-deep-link'
+import { Format, cancel, checkPermissions, requestPermissions, scan } from '@tauri-apps/plugin-barcode-scanner'
 import type { CircleBridge, NativeTabs } from './bridge'
 import { createBridge } from './shell-common'
 
@@ -20,6 +23,8 @@ interface AppInfo {
   version: string
   defaultAddress: string
   defaultDeviceName: string
+  defaultCloudUrl: string
+  hasBundledAgent: boolean
 }
 
 const store = (scope: 'kv' | 'cache') => ({
@@ -165,6 +170,7 @@ export async function createShell(): Promise<CircleBridge> {
     relaySocket: NativeRelaySocket,
     client: { name: 'circle-desktop', version: info.version, platform: info.platform === 'macos' ? 'macos' : info.platform },
   }
+  const mobile = info.platform === 'ios' || info.platform === 'android'
   let mayNotify: boolean | undefined
   return createBridge({
     info,
@@ -177,6 +183,27 @@ export async function createShell(): Promise<CircleBridge> {
     openUrl: url => openUrl(url),
     saveFile: (data, name) => invoke<boolean>('save_attachment', new Uint8Array(data), { headers: { 'x-name': encodeURIComponent(name) } }),
     nativeTabs: info.platform === 'ios' ? glassTabs() : undefined,
+    localAgent: info.hasBundledAgent
+      ? {
+          bootstrap: () => invoke<{ address: string; setupCode: string }>('bootstrap_local_agent'),
+          start: () => invoke<string>('start_local_agent'),
+        }
+      : undefined,
+    pairingLinks: mobile ? { listen: async callback => void (await onOpenUrl(callback)), current: () => getCurrent() } : undefined,
+    confirm: message => confirm(message, { title: 'Circle', kind: 'warning', okLabel: '确定', cancelLabel: '取消' }),
+    alert: async text => void (await notice(text, { title: 'Circle', okLabel: '好' })),
+    scanner: mobile
+      ? {
+          scan: async () => {
+            let permission = await checkPermissions()
+            if (permission !== 'granted') permission = await requestPermissions()
+            if (permission !== 'granted') throw new Error('没有相机权限。到 设置 → Circle 里打开相机，或者粘贴配对码。')
+            // Windowed: the camera is behind the page, which turns transparent and keeps its own cancel button.
+            return (await scan({ windowed: true, formats: [Format.QRCode] })).content
+          },
+          cancel: () => cancel(),
+        }
+      : undefined,
   })
 }
 

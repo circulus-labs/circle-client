@@ -64,6 +64,13 @@ export const BackIcon = () => (
   </svg>
 )
 
+/** Two lines: opens the drawer on phones. */
+export const MenuIcon = () => (
+  <svg viewBox="0 0 24 24" className="stroke-icon" width="22" height="22" aria-hidden="true">
+    <path d="M4.5 9h15M4.5 15h15" />
+  </svg>
+)
+
 export const MoreIcon = () => (
   <svg viewBox="0 0 24 24" aria-hidden="true">
     <circle cx="5" cy="12" r="1.6" />

@@ -270,14 +270,19 @@ export class CircleClient extends Emitter<ClientEvents> {
   }
 
   /** Pairs end-to-end with the agent named in a pairing code (plan B) and connects. */
-  async pairE2E(code: string, deviceName: string): Promise<Binding> {
+  async pairE2E(code: string, deviceName: string, accountToken?: string): Promise<Binding> {
     let paired
     try {
-      paired = await E2EClient.pair(code.trim(), { name: deviceName.trim(), platform: this.platform.client.platform, ...(this.platform.relaySocket ? { WebSocket: this.platform.relaySocket } : {}) })
+      paired = await E2EClient.pair(code.trim(), {
+        name: deviceName.trim(),
+        platform: this.platform.client.platform,
+        ...(accountToken ? { accountToken } : {}),
+        ...(this.platform.relaySocket ? { WebSocket: this.platform.relaySocket } : {}),
+      })
     } catch (error) {
       const reason = (error as { code?: string }).code
       if (reason === 'rejected') throw new Error('配对码不对、已经用过或者过期了，也可能不是这个 agent 的码。')
-      if (reason === 'offline') throw new Error('agent 现在不在线，确认容器在运行后再试。')
+      if (reason === 'offline') throw new Error('agent 现在不在线：确认那台电脑开着、Circle 在运行，再试一次。')
       throw new Error(`连不上中继：${(error as Error).message}`)
     }
     const { state } = paired
@@ -297,9 +302,12 @@ export class CircleClient extends Emitter<ClientEvents> {
     return this.bind(binding, { accessToken: 'e2e', e2e: { deviceSecret: state.deviceSecret, relayToken: state.relayToken } })
   }
 
-  /** End-to-end bindings: a one-time pairing code (from the agent) for adding another device. */
+  /**
+   * A one-time pairing code (from the agent) for adding another device: through the end-to-end
+   * channel, or from the home server's loopback entry on the agent's own Mac.
+   */
   async createPairingCode(): Promise<{ code: string; fingerprint: string; expiresAt: number }> {
-    if (!this.transport) throw new Error('这台设备不是用配对码连接的。')
+    if (!this.transport) return this.api().e2ePairing()
     const res = await (await this.transport.ensure()).request('POST', '/e2e/pairing')
     if (res.status !== 200) throw new Error(`agent 没有给出配对码（HTTP ${res.status}）`)
     return res.json()

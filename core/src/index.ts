@@ -1,3 +1,4 @@
+export { ACCOUNT_KEY, ACCOUNT_REFRESH_KEY, AccountClient, AccountError, type Account, type AccountEvents, type AccountProfile, type AccountRules, type EnrolledAgent, type AccountUser } from './account.js'
 export { ApiError, GatewayApi, NotAGatewayError } from './api.js'
 export { applyPatch, CircleClient, type ClientEvents, type ConnectionStatus } from './client.js'
 export { CONFIG_KEY, CREDENTIAL_KEY, isInsecureRemote, migrateConfig, normalizeBaseUrl, type Binding, type ClientConfig } from './config.js'

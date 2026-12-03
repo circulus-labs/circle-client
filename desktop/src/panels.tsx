@@ -29,8 +29,6 @@ export const PANELS: Panel[] = [
   { id: 'browser', label: '浏览器', order: 30, icon: PanelIcons.browser, symbol: 'globe', feature: 'browser' },
 ]
 
-/** The settings button that ends the switcher (a dialog, not a panel). */
-export const SETTINGS_TAB = { id: 'settings', label: '设置', symbol: 'slider.horizontal.3' } as const
 
 export function visiblePanels(features: readonly Feature[]): Panel[] {
   return PANELS.filter(p => !p.feature || features.includes(p.feature)).sort((a, b) => a.order - b.order)

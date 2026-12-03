@@ -5,7 +5,7 @@
 //
 // - shell.ts      the Tauri app (desktop, iOS): native storage, keychain, HTTP and WebSocket plugins
 // - web-shell.ts  the web app in a browser (also added to a phone's home screen)
-import { CircleClient, type Platform, type TimelineItem } from '@circle/client-core'
+import { AccountClient, CircleClient, type Platform, type TimelineItem } from '@circle/client-core'
 import type { AppState, CircleBridge, NativeTabs } from './bridge'
 
 export interface HostInfo {
@@ -14,6 +14,8 @@ export interface HostInfo {
   version: string
   defaultAddress: string
   defaultDeviceName: string
+  /** circle-server (accounts and their relay), used until the person picks another one. */
+  defaultCloudUrl: string
 }
 
 export interface Host {
@@ -29,21 +31,100 @@ export interface Host {
   saveFile(data: ArrayBuffer, name: string): Promise<boolean>
   /** Present where the platform draws its own tab bar (iOS app). */
   nativeTabs?: NativeTabs
+  /** The agent bundled with the app (macOS): it runs on this machine and is reached on loopback. */
+  localAgent?: {
+    /** Starts it; its address and a setup code for pairing with it. */
+    bootstrap(): Promise<{ address: string; setupCode: string }>
+    /** Starts it if needed; its address. */
+    start(): Promise<string>
+  }
+  /** circle://pair links opened from outside the app (the camera, another app). Phone apps only. */
+  pairingLinks?: {
+    listen(callback: (urls: string[] | null) => void): Promise<void>
+    current(): Promise<string[] | null>
+  }
+  /** Native dialogs, where the webview's own ones do not work (iOS). */
+  confirm?: (message: string) => Promise<boolean>
+  alert?: (message: string) => Promise<void>
+  /** Phone apps: reads one QR code with the camera. */
+  scanner?: { scan(): Promise<string>; cancel(): Promise<void> }
 }
 
 export async function createBridge(host: Host): Promise<CircleBridge> {
   const { info } = host
   const client = new CircleClient(host.platform)
+  const account = new AccountClient(host.platform)
+  await account.start()
+  // circle-server's address: the last one used, else the default one.
+  let accountServer = (await account.lastServer()) ?? info.defaultCloudUrl
+  account.on('account', a => void (a && (accountServer = a.server)))
+  const { localAgent } = host
 
   const state = (): AppState => ({
     status: client.status,
     binding: client.binding,
     items: client.items(),
-    defaults: { address: info.defaultAddress, deviceName: info.defaultDeviceName },
+    defaults: { address: info.defaultAddress, deviceName: info.defaultDeviceName, accountServer, localAgent: !!localAgent },
+    account: account.account,
     features: client.features(),
     reminders: client.reminders(),
     papers: client.papers(),
   })
+
+  /** The account's token, for pairing through its own relay only: a pairing code can name any server. */
+  const relayToken = async (code: string): Promise<string | undefined> => {
+    if (!account.account) return undefined
+    const { gateway } = client.inspectPairingCode(code)
+    if (new URL(gateway).origin !== new URL(account.account.server).origin) return undefined
+    return account.freshAccessToken().catch(() => undefined)
+  }
+
+  // The bundled agent runs on this machine: the window talks to it on loopback, never through the
+  // relay. Only other devices go through the relay.
+  let localPairing: Promise<AppState> | undefined
+  const connectLocalAgent = (deviceName: string, onStep: (step: string) => void): Promise<AppState> => {
+    if (!localAgent) return Promise.reject(new Error('这里没有自带的 agent。'))
+    return (localPairing ??= (async () => {
+      onStep('正在启动本机 agent…')
+      const { address, setupCode } = await localAgent.bootstrap()
+      onStep('正在连接本机 agent…')
+      await client.pair(address, setupCode, deviceName)
+      return state()
+    })().finally(() => (localPairing = undefined)))
+  }
+
+  /**
+   * Every launch: start the bundled agent, then connect to it. A binding from an older build that
+   * went through the relay, or to a port the agent no longer uses, is replaced by a loopback one.
+   * Without a binding the welcome screen pairs (connectLocalAgent).
+   */
+  const keepLocalAgent = async (tries = 4): Promise<void> => {
+    const binding = client.binding
+    if (!localAgent || !binding) return
+    try {
+      const address = await localAgent.start()
+      if (!binding.e2e && binding.baseUrl === address) client.reconnectNow()
+      else await connectLocalAgent(binding.device.name, () => {})
+    } catch (e) {
+      console.warn('local agent', e)
+      if (tries > 1) setTimeout(() => void keepLocalAgent(tries - 1), 3000)
+    }
+  }
+
+  // A pairing code opened from outside (the system camera, a link). Only ever shown, never used
+  // before the person confirms it: any web page can open a circle:// link.
+  let openedCode: string | undefined
+  const openedListeners = new Set<(code: string) => void>()
+  const opened = (urls: string[] | null) => {
+    const code = urls?.find(u => u.startsWith('circle://pair'))
+    if (!code) return
+    openedCode = code
+    openedListeners.forEach(l => l(code))
+  }
+  if (host.pairingLinks) {
+    await host.pairingLinks.listen(opened).catch(() => {})
+    opened(await host.pairingLinks.current().catch(() => null))
+  }
 
   // ---- attention: system notifications while the app is in the background, a badge
   const agentAnswers = () => client.status.phase === 'connected' && (client.status.agent.state === 'idle' || client.status.agent.state === 'running')
@@ -93,6 +174,7 @@ export async function createBridge(host: Host): Promise<CircleBridge> {
   })
 
   await client.start()
+  void keepLocalAgent()
 
   return {
     platform: info.platform,
@@ -101,7 +183,7 @@ export async function createBridge(host: Host): Promise<CircleBridge> {
     probe: address => client.probe(address),
     inspectPairingCode: async code => client.inspectPairingCode(code),
     pairE2E: async (code, name) => {
-      await client.pairE2E(code, name)
+      await client.pairE2E(code, name, await relayToken(code))
       return state()
     },
     pairingCode: () => client.createPairingCode(),
@@ -175,7 +257,26 @@ export async function createBridge(host: Host): Promise<CircleBridge> {
       await client.signOut()
       return state()
     },
-    reconnect: async () => client.reconnectNow(),
+    accountRegister: (server, email, password, invite) => account.register(server, email, password, invite),
+    accountRules: server => account.rules(server),
+    connectLocalAgent,
+    onPairingLink: callback => {
+      openedListeners.add(callback)
+      if (openedCode) callback(openedCode)
+      return () => void openedListeners.delete(callback)
+    },
+    clearPairingLink: () => void (openedCode = undefined),
+    confirm: host.confirm,
+    alert: host.alert,
+    scanner: host.scanner,
+    accountVerify: code => account.verify(code),
+    accountLogin: (server, email, password) => account.login(server, email, password),
+    accountProfile: () => account.profile(),
+    accountLogout: () => account.logout(),
+    accountLogoutAll: () => account.logoutAll(),
+    onAccount: callback => account.on('account', callback),
+    // The bundled agent may have stopped: start it again first.
+    reconnect: async () => (localAgent && client.binding ? keepLocalAgent() : client.reconnectNow()),
     onStatus: callback => client.on('status', callback),
     onItems: callback => client.on('items', callback),
     onReset: callback => client.on('reset', callback),

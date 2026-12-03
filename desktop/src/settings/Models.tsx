@@ -4,7 +4,7 @@
 // the same ones and a change from elsewhere refreshes this pane.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { CUSTOM_PROVIDER_APIS, customKeyName, parseCustomProvider } from '@circle/client-core'
-import { api, cleanError, type CustomProvider, type ModelInfo, type ModelsResponse, type ProviderInfo, type ReasoningEffort, type SettingsResponse } from '../bridge'
+import { api, ask, tell, cleanError, type CustomProvider, type ModelInfo, type ModelsResponse, type ProviderInfo, type ReasoningEffort, type SettingsResponse } from '../bridge'
 import { useToast } from '../toasts'
 
 const EFFORT_LABELS: Record<ReasoningEffort, string> = {
@@ -246,7 +246,7 @@ function Keys({ settings, catalog, onChanged }: { settings: SettingsResponse; ca
       await api.setCredential(name, value)
       setEditing(null)
       setValue('')
-      toast('info', '已保存。key 存在 agent 的容器里，服务器和这台设备都不保留。')
+      toast('info', '已保存。key 只存在 agent 那里，中继和这台设备都不保留。')
       await onChanged()
     } catch (error) {
       toast('error', cleanError(error))
@@ -255,7 +255,7 @@ function Keys({ settings, catalog, onChanged }: { settings: SettingsResponse; ca
   }
 
   const remove = async (p: ProviderInfo & { keyName: string }) => {
-    if (!confirm(`删除 ${p.name} 的 API key？之后用它的模型会报错，直到重新设置。`)) return
+    if (!(await ask(`删除 ${p.name} 的 API key？之后用它的模型会报错，直到重新设置。`))) return
     try {
       const status = await api.deleteCredential(p.keyName)
       toast('info', status.configured ? `已删除。agent 的部署环境里还有一个 ${p.keyName}，现在用的是那个。` : '已删除')
@@ -373,8 +373,8 @@ function Endpoints({ settings, onSave }: { settings: SettingsResponse; onSave: (
   }
 
   const remove = async (id: string, p: CustomProvider) => {
-    if (id === inUse) return alert(`${p.name} 正在被当前模型使用，先切换到别的模型再删除。`)
-    if (!confirm(`删除端点 ${p.name}？`)) return
+    if (id === inUse) return tell(`${p.name} 正在被当前模型使用，先切换到别的模型再删除。`)
+    if (!(await ask(`删除端点 ${p.name}？`))) return
     await onSave({ providers: { [id]: null } }, `端点 ${p.name} 已删除`)
   }
 
@@ -382,7 +382,7 @@ function Endpoints({ settings, onSave }: { settings: SettingsResponse; onSave: (
   return (
     <>
       <h4>自定义端点</h4>
-      <p className="conn-empty">接入任何兼容 OpenAI 接口的服务：Ollama、vLLM、LM Studio、硅基流动、通义、豆包、各种代理。agent 跑在容器里，访问这台电脑用 host.docker.internal。</p>
+      <p className="conn-empty">接入任何兼容 OpenAI 接口的服务：Ollama、vLLM、LM Studio、硅基流动、通义、豆包、各种代理。agent 跑在 Mac app 里时，本机的服务直接用 localhost；跑在 docker 里时用 host.docker.internal。</p>
       {entries.length > 0 && (
         <ul className="perm-list">
           {entries.map(([id, p]) => (

@@ -131,6 +131,7 @@ function hostInfo(): HostInfo {
     version: typeof __CIRCLE_VERSION__ === 'string' ? __CIRCLE_VERSION__ : 'dev',
     defaultAddress: 'http://127.0.0.1:8080',
     defaultDeviceName: `${[system, browser].filter(Boolean).join(' ')}（网页）`,
+    defaultCloudUrl: 'https://circulus.top',
   }
 }
 
