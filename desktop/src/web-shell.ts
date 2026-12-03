@@ -13,8 +13,8 @@
 //   send headers), and its HTTP API must allow this page's origin (CORS).
 //
 // WebCrypto exists only in a secure context (https, or http on localhost). Opened over plain http
-// from another machine, the credential is stored without that layer and the console says so;
-// a real deployment is https.
+// from another machine, the page refuses to pair (and never stores a credential unencrypted)
+// and says to open it over https.
 import type { KeyValueStore, Platform, SecretStore } from '@circle/client-core'
 import type { CircleBridge } from './bridge'
 import { createBridge, type HostInfo } from './shell-common'
@@ -68,9 +68,11 @@ const jsonStore = (name: 'kv' | 'cache'): KeyValueStore => ({
 /** Kept in the secrets store next to the values it protects; a CryptoKey survives structured cloning. */
 const WRAPPING_KEY = '\u0000wrapping-key'
 
-type SealedSecret = { v: 1; iv: Uint8Array<ArrayBuffer>; data: ArrayBuffer } | { v: 0; text: string }
+type SealedSecret = { v: 1; iv: Uint8Array<ArrayBuffer>; data: ArrayBuffer }
 
 const secure = (): boolean => globalThis.isSecureContext === true && globalThis.crypto?.subtle !== undefined
+
+const INSECURE = '这个地址不是 https，浏览器不能安全地保存这台设备的凭据，所以没有配对。请用 https 地址打开 Circle（在本机试用时用 http://localhost 也可以）。'
 
 let wrapping: Promise<CryptoKey> | undefined
 
@@ -86,14 +88,10 @@ function wrappingKey(): Promise<CryptoKey> {
   return wrapping
 }
 
-let warned = false
-
 const secretStore: SecretStore = {
   get: async key => {
     const sealed = await run<SealedSecret | undefined>('secrets', 'readonly', objects => objects.get(key))
-    if (!sealed) return undefined
-    if (sealed.v === 0) return sealed.text
-    if (!secure()) return undefined
+    if (sealed?.v !== 1 || !secure()) return undefined
     try {
       const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: sealed.iv }, await wrappingKey(), sealed.data)
       return new TextDecoder().decode(plain)
@@ -103,15 +101,10 @@ const secretStore: SecretStore = {
     }
   },
   set: async (key, value) => {
-    let sealed: SealedSecret
-    if (secure()) {
-      const iv = crypto.getRandomValues(new Uint8Array(12))
-      sealed = { v: 1, iv, data: await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await wrappingKey(), new TextEncoder().encode(value)) }
-    } else {
-      if (!warned) console.warn('Circle: not a secure context (https or localhost), so the device credential is stored without encryption.')
-      warned = true
-      sealed = { v: 0, text: value }
-    }
+    // Never unencrypted: without WebCrypto there is nothing to store it with.
+    if (!secure()) throw new Error(INSECURE)
+    const iv = crypto.getRandomValues(new Uint8Array(12))
+    const sealed: SealedSecret = { v: 1, iv, data: await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await wrappingKey(), new TextEncoder().encode(value)) }
     await run('secrets', 'readwrite', objects => objects.put(sealed, key))
   },
   delete: async key => void (await run('secrets', 'readwrite', objects => objects.delete(key))),
@@ -149,7 +142,7 @@ export async function createShell(): Promise<CircleBridge> {
     client: { name: 'circle-web', version: info.version, platform: 'web' },
   }
   let mayNotify: boolean | undefined
-  return createBridge({
+  const bridge = await createBridge({
     info,
     platform,
     notify: async body => {
@@ -179,4 +172,10 @@ export async function createShell(): Promise<CircleBridge> {
       return true
     },
   })
+  if (secure()) return bridge
+  // Refuse before anything reaches the server: a setup code is used up by pairing, and the device
+  // would be registered there with a credential this page cannot keep.
+  console.warn('Circle: not a secure context (https or localhost); pairing is disabled.')
+  const refuse = () => Promise.reject(new Error(INSECURE))
+  return { ...bridge, pair: refuse, pairE2E: refuse, connectLocalAgent: refuse }
 }

@@ -59,7 +59,9 @@ desktop/
   index.html, vite.config.ts   页面入口，Vite 构建到 dist/
   src/
     bridge.ts                  界面和平台之间的接口 CircleBridge
-    shell.ts                   Tauri 外壳：在页面里跑 client-core，实现 CircleBridge
+    shell-common.ts            各外壳共用：在页面里跑 client-core，实现 CircleBridge；外壳只提供 Host（平台能力）
+    shell.ts                   Tauri 外壳（桌面、iOS）的 Host
+    web-shell.ts               网页版的 Host（见下面的网页版一节）
     App.tsx, components/, settings/, …   界面（只通过 bridge 的 api 做事）
   styles/                      样式（设计语言见 circle-docs/design.md）
   src-tauri/
@@ -71,8 +73,8 @@ desktop/
     tauri.conf.json, icons/    窗口、安全策略、打包、图标
 ```
 
-- **core 跑在页面里**。它需要的平台能力（`Platform`）由 `shell.ts` 提供：HTTP 用 Tauri 的 http 插件、WebSocket 用 websocket 插件，请求都从 Rust 发出，所以没有 CORS 和混合内容的限制，WebSocket 也能像其他原生客户端一样带 `Authorization: Bearer`；配置和历史缓存是应用数据目录下的 JSON 文件；设备凭证存在系统钥匙串（macOS / iOS Keychain、Windows 凭据管理器、Linux Secret Service）。
-- **界面只认 `CircleBridge`**。组件从 `bridge.ts` 拿 `api`，不直接碰 Tauri 或 core；做浏览器版或别的外壳时，只需要再写一个实现。
+- **core 跑在页面里**。它需要的平台能力（`Platform`）在 Tauri 版里由 `shell.ts` 提供：HTTP 用 Tauri 的 http 插件、WebSocket 用 websocket 插件，请求都从 Rust 发出，所以没有 CORS 和混合内容的限制，WebSocket 也能像其他原生客户端一样带 `Authorization: Bearer`；配置和历史缓存是应用数据目录下的 JSON 文件；设备凭证存在系统钥匙串（macOS / iOS Keychain、Windows 凭据管理器、Linux Secret Service）。
+- **界面只认 `CircleBridge`**。组件从 `bridge.ts` 拿 `api`，不直接碰 Tauri 或 core。CircleBridge 本身在 `shell-common.ts` 里只写一份，Tauri 版和网页版各自只提供一个 `Host`（存储、凭证、socket、通知、角标、打开链接、保存文件，以及可选的自带 agent、扫码、原生对话框）。
 - **和 Electron 版相比的取舍**：设备凭证现在会进到页面的内存里（core 在页面里跑）。页面只加载打包进去的代码，CSP 不允许外部脚本，回复里的 Markdown 经过 DOMPurify，链接都交给系统浏览器打开。
 - 数据目录：macOS 是 `~/Library/Application Support/com.circulus.circle`（`kv/` 是配置，`cache/` 是对话缓存）；钥匙串里的条目叫 `Circle`。从 Electron 版换过来要重新配对一次。
 
@@ -84,7 +86,7 @@ desktop/
 | `CIRCLE_GATEWAY=http://…` | 首次连接 v1 时预填的服务器地址 |
 | `CIRCLE_DEBUG_EVAL_PORT=9440` | 只在 debug 构建里：在本机这个端口上接收一段 JavaScript，在窗口里执行并返回 JSON 结果，用来做自动化测试（WKWebView 没有 DevTools 远程协议）。发布版里没有这段代码 |
 
-`pnpm test` 做类型检查；行为测试在 core 里（`cd ../core && pnpm test`，用假 agent，不花 token）。
+`pnpm test` 做类型检查；行为测试在 core 里（`cd ../core && pnpm test`，用假 agent，不花 token）。desktop 用的是构建出来的 `@circle/client-core`，所以要先在 `../core` 里 `pnpm build`（core 改了也要重新 build），否则类型检查会报找不到 `@circle/client-core`。
 
 ## 打包和发布
 
@@ -130,6 +132,21 @@ pnpm tauri ios build          # 打包（真机要先配签名团队）
 ```
 
 模拟器和 Mac 共用回环地址，所以中继的 `http://127.0.0.1:8090`（写在配对码里）照样能连；v1 填 `http://127.0.0.1:8080`。`CIRCLE_DEBUG_EVAL_PORT` 要加 `SIMCTL_CHILD_` 前缀才能传进模拟器里的 app，`SIMCTL_CHILD_CIRCLE_DEBUG_EVAL_PORT=9440 pnpm tauri ios dev` 和 `xcrun simctl launch` 都认。
+
+## 网页版
+
+同一套界面在浏览器里跑，不用 Tauri，也可以在手机上「添加到主屏幕」当 app 用（2026-12 起，还在做）。入口还是 `src/main.tsx`，`vite --mode web` 时换成 `src/web-shell.ts`。
+
+```bash
+pnpm web          # 开发服务器，http://localhost:5174
+pnpm web:build    # 构建到 dist-web/，任何静态文件服务器都能托管
+```
+
+- **存储**：配置、历史缓存、设备凭证都在 IndexedDB（库名 `circle`）。设备凭证（里面有端到端的设备私钥）用 WebCrypto 生成的不可导出 AES-GCM 密钥加密后再存，库里没有明文；但它比不上系统钥匙串：同一个源上跑的脚本都能让浏览器解密，浏览器也可能清掉网站数据（Safari 几周不访问会清），那样就要重新配对
+- **必须是安全上下文**：WebCrypto 只在 https（或本机的 `http://localhost`）下可用。用普通 http 从别的机器打开时，页面拒绝配对并提示改用 https，不会把凭证明文存下来
+- **连接**：端到端模式直接用浏览器的 WebSocket，不需要别的。v1 网关的设备凭证放在 WebSocket 子协议里（`circle.v1`, `circle.auth.<token>`，浏览器不能自定义请求头），网关的 HTTP API 要允许页面的源（CORS）。**部署时注意**：放在反向代理后面时，有的代理会把 `Sec-WebSocket-Protocol` 请求头记进访问日志，等于把 v1 的设备凭证写进了日志，要在代理里关掉这个头的日志（端到端模式下子协议里没有凭证）
+- **和 Tauri 版的差别**：没有自带的 agent、扫码和原生对话框（用浏览器自己的）；通知用 Notification API（iOS 只有加到主屏幕后才有）；角标用 `setAppBadge`，不支持时改页面标题；附件通过下载保存；回复里的链接在新标签页打开
+- **还没做**：PWA 清单和 service worker、手机布局的细调、Safari / iPhone / Android 上的测试
 
 ## 已知限制
 
