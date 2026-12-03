@@ -2,7 +2,7 @@
 // under it for an offline or unusable agent.
 import { useEffect, useState } from 'react'
 import type { Binding, ConnectionStatus } from '../bridge'
-import { GearIcon, Logo } from '../icons'
+import { GearIcon, Logo, MenuIcon } from '../icons'
 
 const AGENT_LABELS: Record<string, string> = {
   offline: 'agent 离线',
@@ -23,8 +23,24 @@ function useTick(active: boolean): void {
   }, [active])
 }
 
-export function TopBar({ status, binding, onReconnect, onSettings }: { status: ConnectionStatus; binding: Binding | null; onReconnect: () => void; onSettings: () => void }) {
+export function TopBar({
+  status,
+  binding,
+  onReconnect,
+  onSettings,
+  onMenu,
+}: {
+  status: ConnectionStatus
+  binding: Binding | null
+  onReconnect: () => void
+  onSettings: () => void
+  /** Phones: a round menu button in place of the logo opens the drawer (panels and settings). */
+  onMenu?: () => void
+}) {
   useTick(status.phase === 'reconnecting')
+  // Phones: no separate reconnect button; while reconnecting the status pill itself is one.
+  const phone = onMenu !== undefined
+  const tapToReconnect = phone && status.phase === 'reconnecting'
   let state = 'connecting'
   let label = '连接中…'
   switch (status.phase) {
@@ -35,7 +51,13 @@ export function TopBar({ status, binding, onReconnect, onSettings }: { status: C
     case 'reconnecting': {
       state = 'disconnected'
       const left = Math.max(0, Math.ceil((status.nextRetryAt - Date.now()) / 1000))
-      label = left > 0 ? `${status.detail ?? '连接断开'}，${left} 秒后重试` : '正在重连…'
+      if (phone) {
+        // A phone's top bar has room for a few words: the reason's last part and the countdown.
+        const reason = (status.detail ?? '连接断开').split('：').pop()
+        label = left > 0 ? `${reason} · ${left} 秒` : '正在重连…'
+      } else {
+        label = left > 0 ? `${status.detail ?? '连接断开'}，${left} 秒后重试` : '正在重连…'
+      }
       break
     }
     case 'needs-attention':
@@ -46,18 +68,30 @@ export function TopBar({ status, binding, onReconnect, onSettings }: { status: C
   const title = binding ? `${binding.baseUrl} · ${status.phase === 'connected' ? (status.agent.model ?? '') : ''}` : ''
   return (
     <header className="topbar" data-tauri-drag-region>
-      <div className="brand" data-tauri-drag-region>
-        <Logo />
-        <span className="name">Circle</span>
-      </div>
-      {binding && (
-        <div className="status" data-state={state} title={title}>
-          <span className="dot" />
-          <span className="status-text">{label}</span>
+      {onMenu ? (
+        <button type="button" className="menu-button" aria-label="打开菜单" title="菜单" onClick={onMenu}>
+          <MenuIcon />
+        </button>
+      ) : (
+        <div className="brand" data-tauri-drag-region>
+          <Logo />
+          <span className="name">Circle</span>
         </div>
       )}
+      {binding &&
+        (tapToReconnect ? (
+          <button type="button" className="status" data-state={state} aria-label={`${status.detail ?? '连接断开'}，点按立即重连`} onClick={onReconnect}>
+            <span className="dot" />
+            <span className="status-text">{label}</span>
+          </button>
+        ) : (
+          <div className="status" data-state={state} title={title}>
+            <span className="dot" />
+            <span className="status-text">{label}</span>
+          </div>
+        ))}
       <div className="actions">
-        {status.phase === 'reconnecting' && (
+        {status.phase === 'reconnecting' && !phone && (
           <button className="ghost" onClick={onReconnect}>
             立即重连
           </button>
@@ -77,7 +111,7 @@ export function Banner({ status }: { status: ConnectionStatus }) {
   if (status.agent.state === 'offline')
     return (
       <div className="banner" data-level="warn">
-        <span className="banner-text">agent 容器没有连上服务器。消息会先排队，等它回来再处理。</span>
+        <span className="banner-text">agent 暂时不在线。消息会先排队，等它回来再处理。</span>
       </div>
     )
   if (status.agent.state === 'unavailable')

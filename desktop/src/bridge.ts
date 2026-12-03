@@ -2,6 +2,9 @@
 // of @circle/client-core; another shell (a browser build, mobile) only has to provide the same
 // shape. Components import `api` and never touch Tauri or core directly.
 import type {
+  Account,
+  AccountProfile,
+  AccountRules,
   Attachment,
   Binding,
   CardResponse,
@@ -42,6 +45,9 @@ import type {
 } from '@circle/client-core'
 
 export type {
+  Account,
+  AccountProfile,
+  AccountRules,
   Attachment,
   Binding,
   CardResponse,
@@ -84,7 +90,9 @@ export interface AppState {
   status: ConnectionStatus
   binding: Binding | null
   items: TimelineItem[]
-  defaults: { address: string; deviceName: string }
+  defaults: { address: string; deviceName: string; accountServer: string; localAgent: boolean }
+  /** The signed-in Circle account (circle-server), separate from the agent connection. */
+  account: Account | null
   /** The server's optional features (they pick the sidebar's panels). */
   features: Feature[]
   reminders: Reminder[]
@@ -106,8 +114,6 @@ export interface NativeTab {
   /** SF Symbol name. */
   symbol: string
   badge?: number
-  /** Fires `select` without becoming the selected tab (e.g. settings, which opens a dialog). */
-  action?: boolean
 }
 
 /** The platform draws the panel switcher itself; the page hides its CSS bar while this works. */
@@ -167,6 +173,34 @@ export interface CircleBridge {
   paperPdf(id: string): Promise<ArrayBuffer>
   paperDocument(kind: PaperDocumentKind, name: string): Promise<PaperDocument>
   signOut(): Promise<AppState>
+  /** Circle account, step 1 of registration: circle-server emails a 6-digit code. */
+  accountRegister(server: string, email: string, password: string, invite: string): Promise<Account | null>
+  /** What registering at that server needs. */
+  accountRules(server: string): Promise<AccountRules>
+  /**
+   * The agent bundled with this app (macOS): starts it and pairs this window with it. No account.
+   * `onStep` says what is happening.
+   */
+  connectLocalAgent(deviceName: string, onStep: (step: string) => void): Promise<AppState>
+  /** A circle://pair link opened from outside the app; also called at once when one is waiting. */
+  onPairingLink(callback: (code: string) => void): Unsubscribe
+  clearPairingLink(): void
+  /** A native yes/no dialog. The webview's window.confirm shows nothing on iOS and answers no. */
+  confirm?: (message: string) => Promise<boolean>
+  /** A native notice with one button, for the same reason. */
+  alert?: (message: string) => Promise<void>
+  /** Phones: reads one QR code with the camera. */
+  scanner?: { scan(): Promise<string>; cancel(): Promise<void> }
+  /** Step 2: the emailed code creates the account and signs in. */
+  accountVerify(code: string): Promise<Account>
+  accountLogin(server: string, email: string, password: string): Promise<Account>
+  /** The account as the server sees it now (also checks the session still works). */
+  accountProfile(): Promise<AccountProfile>
+  /** Signs this device out of the account; the agent connection is not touched. */
+  accountLogout(): Promise<void>
+  /** Signs every device out of the account. */
+  accountLogoutAll(): Promise<void>
+  onAccount(callback: (account: Account | null) => void): Unsubscribe
   reconnect(): Promise<void>
   onStatus(callback: (status: ConnectionStatus) => void): Unsubscribe
   onItems(callback: (items: TimelineItem[]) => void): Unsubscribe
@@ -186,6 +220,12 @@ export let api: CircleBridge
 export function installBridge(bridge: CircleBridge): void {
   api = bridge
 }
+
+/** Asks before a destructive action: the native dialog where there is one, else the browser's. */
+export const ask = (message: string): Promise<boolean> => (api.confirm ? api.confirm(message) : Promise.resolve(window.confirm(message)))
+
+/** Tells the user something that needs an OK. */
+export const tell = (message: string): Promise<void> => (api.alert ? api.alert(message) : Promise.resolve(window.alert(message)))
 
 /** The message of an error (Tauri commands reject with plain strings). */
 export const cleanError = (error: unknown): string => String((error as Error)?.message ?? error).replace(/^Error: /, '')

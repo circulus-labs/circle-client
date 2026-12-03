@@ -28,6 +28,9 @@
       "devCsp": null
     }
   },
+  "plugins": {
+    "deep-link": { "mobile": [{ "scheme": ["circle"], "appLink": false }] }
+  },
   "bundle": {
     "active": true,
     "targets": ["app", "dmg", "nsis", "appimage", "deb"],

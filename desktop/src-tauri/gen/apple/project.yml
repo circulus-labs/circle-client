@@ -45,6 +45,10 @@ targets:
       path: circle-desktop_iOS/Info.plist
       properties:
         LSRequiresIPhoneOS: true
+        NSCameraUsageDescription: 扫描 agent 的配对二维码，画面只在本机识别。
+        CFBundleURLTypes:
+          - CFBundleURLName: com.circulus.circle
+            CFBundleURLSchemes: [circle]
         UILaunchStoryboardName: LaunchScreen
         UIRequiredDeviceCapabilities: [arm64, metal]
         UISupportedInterfaceOrientations:

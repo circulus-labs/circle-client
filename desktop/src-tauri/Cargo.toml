@@ -34,6 +34,11 @@ tauri-plugin-single-instance = "2"
 [target.'cfg(not(target_os = "android"))'.dependencies]
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
 
+# Phones: scanning a pairing code, and opening one scanned with the system camera (circle://pair).
+[target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
+tauri-plugin-barcode-scanner = "2"
+tauri-plugin-deep-link = "2"
+
 [profile.release]
 codegen-units = 1
 lto = true

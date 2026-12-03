@@ -83,8 +83,6 @@ export function Conversation({ items, ctx, running, follow, dock }: { items: Tim
           {visible.length === 0 && (
             <div className="empty" id="empty">
               <Logo className="empty-logo" />
-              <p>这是你和 Circle 的那条对话。</p>
-              <p className="muted">它会一直延续；需要你做决定时会弹出卡片。</p>
             </div>
           )}
           {visible.map(item => (

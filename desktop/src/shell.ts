@@ -5,12 +5,15 @@
 // send `Authorization: Bearer` like the other native clients).
 //
 // Another shell (a browser build, mobile) implements the same CircleBridge.
-import { CircleClient, type Platform, type TimelineItem } from '@circle/client-core'
+import { AccountClient, CircleClient, type Platform, type TimelineItem } from '@circle/client-core'
 import { addPluginListener, Channel, invoke } from '@tauri-apps/api/core'
+import { confirm, message as notice } from '@tauri-apps/plugin-dialog'
 import { fetch as nativeFetch } from '@tauri-apps/plugin-http'
 import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import NativeSocket, { type Message } from '@tauri-apps/plugin-websocket'
+import { getCurrent, onOpenUrl } from '@tauri-apps/plugin-deep-link'
+import { Format, cancel, checkPermissions, requestPermissions, scan } from '@tauri-apps/plugin-barcode-scanner'
 import type { AppState, CircleBridge, NativeTabs } from './bridge'
 
 interface AppInfo {
@@ -18,6 +21,8 @@ interface AppInfo {
   version: string
   defaultAddress: string
   defaultDeviceName: string
+  defaultCloudUrl: string
+  hasBundledAgent: boolean
 }
 
 const store = (scope: 'kv' | 'cache') => ({
@@ -163,24 +168,83 @@ export async function createShell(): Promise<CircleBridge> {
     relaySocket: NativeRelaySocket,
     client: { name: 'circle-desktop', version: info.version, platform: info.platform === 'macos' ? 'macos' : info.platform },
   }
+  const mobile = info.platform === 'ios' || info.platform === 'android'
   const client = new CircleClient(platform)
+  const account = new AccountClient(platform)
+  await account.start()
+  // circle-server's address: the last one used, else the public one (CIRCLE_CLOUD_URL overrides it).
+  let accountServer = (await account.lastServer()) ?? info.defaultCloudUrl
+  account.on('account', a => void (a && (accountServer = a.server)))
 
   const state = (): AppState => ({
     status: client.status,
     binding: client.binding,
     items: client.items(),
-    defaults: { address: info.defaultAddress, deviceName: info.defaultDeviceName },
+    defaults: { address: info.defaultAddress, deviceName: info.defaultDeviceName, accountServer, localAgent: info.hasBundledAgent },
+    account: account.account,
     features: client.features(),
     reminders: client.reminders(),
     papers: client.papers(),
   })
+
+  /** The account's token, for pairing through its own relay only: a pairing code can name any server. */
+  const relayToken = async (code: string): Promise<string | undefined> => {
+    if (!account.account) return undefined
+    const { gateway } = client.inspectPairingCode(code)
+    if (new URL(gateway).origin !== new URL(account.account.server).origin) return undefined
+    return account.freshAccessToken().catch(() => undefined)
+  }
+
+  // The agent bundled with this app (macOS) runs on this Mac: the window talks to it on loopback,
+  // never through the relay. Only other devices go through the relay.
+  let localPairing: Promise<AppState> | undefined
+  const connectLocalAgent = (deviceName: string, onStep: (step: string) => void): Promise<AppState> =>
+    (localPairing ??= (async () => {
+      onStep('正在启动本机 agent…')
+      const { address, setupCode } = await invoke<{ address: string; setupCode: string }>('bootstrap_local_agent')
+      onStep('正在连接本机 agent…')
+      await client.pair(address, setupCode, deviceName)
+      return state()
+    })().finally(() => (localPairing = undefined)))
+
+  /**
+   * Every launch: start the bundled agent, then connect to it. A binding from an older build that
+   * went through the relay, or to a port the agent no longer uses, is replaced by a loopback one.
+   * Without a binding the welcome screen pairs (connectLocalAgent).
+   */
+  const keepLocalAgent = async (tries = 4): Promise<void> => {
+    const binding = client.binding
+    if (!info.hasBundledAgent || !binding) return
+    try {
+      const address = await invoke<string>('start_local_agent')
+      if (!binding.e2e && binding.baseUrl === address) client.reconnectNow()
+      else await connectLocalAgent(binding.device.name, () => {})
+    } catch (e) {
+      console.warn('local agent', e)
+      if (tries > 1) setTimeout(() => void keepLocalAgent(tries - 1), 3000)
+    }
+  }
+
+  // A pairing code opened from outside (the system camera, a link). Only ever shown, never used
+  // before the person confirms it: any web page can open a circle:// link.
+  let openedCode: string | undefined
+  const openedListeners = new Set<(code: string) => void>()
+  const opened = (urls: string[] | null) => {
+    const code = urls?.find(u => u.startsWith('circle://pair'))
+    if (!code) return
+    openedCode = code
+    openedListeners.forEach(l => l(code))
+  }
+  if (mobile) {
+    await onOpenUrl(opened).catch(() => {})
+    opened(await getCurrent().catch(() => null))
+  }
 
   // ---- attention: system notifications while the window is in the background, dock badge
   let mayNotify: boolean | undefined
   const agentAnswers = () => client.status.phase === 'connected' && (client.status.agent.state === 'idle' || client.status.agent.state === 'running')
   // On a phone the app is either on screen or not; WKWebView reports no focus until the first
   // tap, which would ask for notification permission right at launch.
-  const mobile = info.platform === 'ios' || info.platform === 'android'
   const inForeground = () => document.visibilityState === 'visible' && (mobile || document.hasFocus())
   const notify = async (items: TimelineItem[]) => {
     if (inForeground()) return
@@ -226,6 +290,7 @@ export async function createShell(): Promise<CircleBridge> {
   })
 
   await client.start()
+  void keepLocalAgent()
 
   return {
     platform: info.platform,
@@ -234,7 +299,7 @@ export async function createShell(): Promise<CircleBridge> {
     probe: address => client.probe(address),
     inspectPairingCode: async code => client.inspectPairingCode(code),
     pairE2E: async (code, name) => {
-      await client.pairE2E(code, name)
+      await client.pairE2E(code, name, await relayToken(code))
       return state()
     },
     pairingCode: () => client.createPairingCode(),
@@ -308,7 +373,37 @@ export async function createShell(): Promise<CircleBridge> {
       await client.signOut()
       return state()
     },
-    reconnect: async () => client.reconnectNow(),
+    accountRegister: (server, email, password, invite) => account.register(server, email, password, invite),
+    accountRules: server => account.rules(server),
+    connectLocalAgent,
+    onPairingLink: callback => {
+      openedListeners.add(callback)
+      if (openedCode) callback(openedCode)
+      return () => void openedListeners.delete(callback)
+    },
+    clearPairingLink: () => void (openedCode = undefined),
+    confirm: message => confirm(message, { title: 'Circle', kind: 'warning', okLabel: '确定', cancelLabel: '取消' }),
+    alert: async text => void (await notice(text, { title: 'Circle', okLabel: '好' })),
+    scanner: mobile
+      ? {
+          scan: async () => {
+            let permission = await checkPermissions()
+            if (permission !== 'granted') permission = await requestPermissions()
+            if (permission !== 'granted') throw new Error('没有相机权限。到 设置 → Circle 里打开相机，或者粘贴配对码。')
+            // Windowed: the camera is behind the page, which turns transparent and keeps its own cancel button.
+            return (await scan({ windowed: true, formats: [Format.QRCode] })).content
+          },
+          cancel: () => cancel(),
+        }
+      : undefined,
+    accountVerify: code => account.verify(code),
+    accountLogin: (server, email, password) => account.login(server, email, password),
+    accountProfile: () => account.profile(),
+    accountLogout: () => account.logout(),
+    accountLogoutAll: () => account.logoutAll(),
+    onAccount: callback => account.on('account', callback),
+    // The bundled agent may have stopped: start it again first.
+    reconnect: async () => (info.hasBundledAgent && client.binding ? keepLocalAgent() : client.reconnectNow()),
     onStatus: callback => client.on('status', callback),
     onItems: callback => client.on('items', callback),
     onReset: callback => client.on('reset', callback),
