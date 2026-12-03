@@ -6,8 +6,8 @@
 # The edge is a docker compose project in /opt/circle on the server (Caddy in front of the relay
 # and circle-server). The first run mounts ./web into Caddy and puts the page routes into the
 # Caddyfile; later runs only replace the files. Caddyfile and compose.yaml are backed up first
-# (*.bak-<time>); when either changes, only the caddy container is recreated (a few seconds;
-# agents and devices reconnect by themselves).
+# (*.bak-<time>). New routes are reloaded without dropping connections; only a new mount
+# recreates the caddy container (a few seconds; agents and devices reconnect by themselves).
 #
 # Usage: scripts/deploy-circulus.sh            (ssh host from CIRCULUS_HOST, default circle-sg-aliyun)
 # Undo:  on the server, cd /opt/circle, copy the .bak-<time> files back, docker compose up -d caddy
@@ -23,8 +23,9 @@ mkdir "$STAGE/client"
 cp -R "$REPO/desktop/dist-web/." "$STAGE/client/"
 test -f "$STAGE/index.html" && test -f "$STAGE/client/index.html"
 
-# The server has no rsync: unpack next to the live copy, then swap.
-COPYFILE_DISABLE=1 tar -C "$STAGE" -cf - . | ssh "$HOST" 'rm -rf /opt/circle/web.new && mkdir -p /opt/circle/web.new && tar -C /opt/circle/web.new -xf - 2>/dev/null && chmod -R a+rX /opt/circle/web.new && rm -rf /opt/circle/web && mv /opt/circle/web.new /opt/circle/web'
+# The server has no rsync: unpack next to the live copy, then replace the contents of web/. The
+# directory itself stays (Caddy's bind mount holds on to it; a new one would not be seen).
+COPYFILE_DISABLE=1 tar -C "$STAGE" -cf - . | ssh "$HOST" 'set -e; rm -rf /opt/circle/web.new; mkdir -p /opt/circle/web.new /opt/circle/web; tar -C /opt/circle/web.new -xf - 2>/dev/null; chmod -R a+rX /opt/circle/web.new; find /opt/circle/web -mindepth 1 -delete; cp -a /opt/circle/web.new/. /opt/circle/web/; rm -rf /opt/circle/web.new'
 
 ssh "$HOST" 'bash -s' <<'REMOTE'
 set -euo pipefail
@@ -91,12 +92,14 @@ if './web:/srv/web' not in t:
     assert anchor in t, 'caddy volume line not found'
     t = t.replace(anchor, anchor + '      - ./web:/srv/web:ro\n', 1)
     y.write_text(t)
-print('yes' if s != before or t != tb else 'no')
+print('compose' if t != tb else 'caddyfile' if s != before else 'no')
 PY
 )
 echo "backups: Caddyfile.bak-$ts compose.yaml.bak-$ts; config changed: $changed"
 docker run --rm -v /opt/circle/Caddyfile:/etc/caddy/Caddyfile:ro caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile 2>&1 | tail -1
-if [ "$changed" = yes ]; then docker compose up -d caddy; fi
+# A new mount needs a new container; new routes only a reload (no dropped connections).
+if [ "$changed" = compose ]; then docker compose up -d caddy; fi
+if [ "$changed" = caddyfile ]; then docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile; fi
 REMOTE
 
 sleep 3
