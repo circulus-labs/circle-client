@@ -1,6 +1,6 @@
 // Root: keeps the shell's state (status, binding, timeline, reminders) in sync and picks the
 // screen. Once paired: the sidebar (the panels the server supports) and the open panel.
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, cleanError, type AppState, type Attachment, type CardResponse, type TimelineItem } from './bridge'
 import { ImageViewer } from './attachments'
 import { Composer } from './components/Composer'
@@ -12,6 +12,7 @@ import { Sidebar } from './components/Sidebar'
 import { Banner, TopBar } from './components/TopBar'
 import { Welcome } from './components/Welcome'
 import { isOverdue } from './format'
+import { CloseIcon } from './icons'
 import { rememberedPanel, rememberPanel, visiblePanels, type PanelId } from './panels'
 import { Settings } from './settings/Settings'
 import { useToast } from './toasts'
@@ -42,6 +43,8 @@ export function App() {
   const drawer = useMemo(() => (phone ? { open: drawerOpen, onClose: closeDrawer } : undefined), [phone, drawerOpen, closeDrawer])
   const [viewing, setViewing] = useState<Attachment | null>(null)
   const [panel, setPanel] = useState<PanelId>(rememberedPanel)
+  const [browserPreview, setBrowserPreview] = useState(false)
+  const browserTrigger = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     const offs = [
@@ -87,7 +90,12 @@ export function App() {
     }
   }, [toast])
   const closeViewer = useCallback(() => setViewing(null), [])
+  const closeBrowserPreview = () => {
+    setBrowserPreview(false)
+    browserTrigger.current?.focus()
+  }
   const selectPanel = useCallback((id: PanelId) => {
+    if (id !== 'chat') setBrowserPreview(false)
     setPanel(id)
     rememberPanel(id)
   }, [])
@@ -130,6 +138,8 @@ export function App() {
 
   // A panel the server does not offer (an older server, or before the first connection) falls back to the conversation.
   const shown: PanelId = panels.some(p => p.id === panel) ? panel : 'chat'
+  const canPreviewBrowser = panels.some(p => p.id === 'browser')
+  const previewOpen = canPreviewBrowser && browserPreview
   return (
     <>
       <div className="app" data-panel={shown}>
@@ -141,10 +151,34 @@ export function App() {
             onReconnect={() => void api.reconnect()}
             onSettings={() => setSettingsOpen(true)}
             {...(phone ? { onMenu: () => setDrawerOpen(true) } : {})}
+            activity={shown === 'chat' ? {
+              running,
+              browser: canPreviewBrowser ? { open: previewOpen, triggerRef: browserTrigger, onToggle: () => setBrowserPreview(open => !open) } : undefined,
+            } : undefined}
           />
           <Banner status={status} />
           {shown === 'chat' && (
-            <Conversation items={state.items} ctx={ctx} running={running} follow={follow} dock={<Composer running={running} canDrop={!settingsOpen} onStop={onStop} />} />
+            <div className="chat-workspace">
+              <Conversation items={state.items} ctx={ctx} running={running} follow={follow} dock={<Composer running={running} canDrop={!settingsOpen} onStop={onStop} />} />
+              {previewOpen && (
+                <aside
+                  id="chat-browser-preview"
+                  className="chat-browser-preview"
+                  aria-labelledby="chat-browser-heading"
+                  onKeyDown={event => {
+                    if (event.key === 'Escape') closeBrowserPreview()
+                  }}
+                >
+                  <div className="chat-browser-heading">
+                    <h2 id="chat-browser-heading">Agent 浏览器</h2>
+                    <button type="button" className="icon" aria-label="关闭浏览器预览" onClick={closeBrowserPreview} autoFocus>
+                      <CloseIcon />
+                    </button>
+                  </div>
+                  <BrowserView connected={connected} />
+                </aside>
+              )}
+            </div>
           )}
           {shown === 'reminders' && <Reminders reminders={state.reminders} connected={connected} />}
           {shown === 'papers' && <Papers library={state.papers} connected={connected} onAsk={askAgent} />}
@@ -160,6 +194,7 @@ export function App() {
         onClose={() => setSettingsOpen(false)}
         onSignOut={async () => {
           const next = await api.signOut()
+          setBrowserPreview(false)
           setSettingsOpen(false)
           setState(next)
         }}

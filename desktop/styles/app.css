@@ -1498,6 +1498,120 @@ body[data-platform='macos'] .app .topbar {
   min-height: 49px;
 }
 
+.app[data-panel='chat'] .sidebar:not(.drawer) .sidebar-logo {
+  visibility: hidden;
+}
+.chat-activity {
+  flex: none;
+  display: flex;
+}
+.chat-activity-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 0 5px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--text);
+  transition: background 180ms ease, border-color 180ms ease, padding 180ms ease;
+}
+.chat-activity-pill .logo {
+  width: 30px;
+  height: 30px;
+  margin: 0;
+}
+.chat-activity-label {
+  visibility: hidden;
+  max-width: 0;
+  overflow: hidden;
+  opacity: 0;
+  white-space: nowrap;
+  transition: max-width 180ms ease, opacity 180ms ease;
+}
+.chat-activity[data-running='true'] .chat-activity-pill,
+button.chat-activity-pill:hover,
+.chat-activity-pill[aria-expanded='true'] {
+  border-color: var(--border);
+  background: var(--surface);
+}
+.chat-activity[data-running='true'] .chat-activity-pill {
+  padding-right: 12px;
+}
+.chat-activity[data-running='true'] .chat-activity-label {
+  visibility: visible;
+  max-width: 6em;
+  opacity: 1;
+}
+.chat-activity[data-running='true'] .logo {
+  animation: circle-activity-spin 1.55s linear infinite;
+}
+@keyframes circle-activity-spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-activity[data-running='true'] .logo { animation: none; }
+  .chat-activity-pill,
+  .chat-activity-label { transition: none; }
+}
+
+.chat-workspace {
+  position: relative;
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+.chat-workspace > .chat {
+  min-width: 0;
+}
+.chat-browser-preview {
+  display: flex;
+  flex: 0 0 clamp(280px, 39%, 480px);
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-left: 1px solid var(--border);
+  background: var(--bg);
+}
+.chat-browser-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px 0 16px;
+}
+.chat-browser-heading h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.chat-browser-heading button.icon {
+  display: grid;
+  place-items: center;
+}
+.chat-browser-preview .browser-view {
+  padding: 8px 12px 12px;
+}
+.chat-browser-preview .browser-bar {
+  padding-inline: 10px;
+}
+@media (max-width: 760px) {
+  .chat-browser-preview {
+    position: absolute;
+    z-index: 5;
+    inset: var(--top-space, 0px) 0 var(--tabbar-space, 0px) auto;
+    width: min(100%, 380px);
+    box-shadow: var(--shadow-float);
+  }
+}
+body[data-platform='ios'] .chat-activity-pill {
+  min-height: 44px;
+  background: var(--glass-fill);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-edge), var(--shadow-float);
+}
+
 /* Narrow windows and phones: a floating glass bar at the bottom (iOS tab bar style); content
    scrolls on underneath it. --tabbar-space keeps the composer and the last rows clear of it. */
 @media (max-width: 640px) {
@@ -2741,6 +2855,13 @@ button.link.show-all {
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--muted);
+}
+.browser-open {
+  flex: none;
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  white-space: nowrap;
 }
 .browser-dot {
   width: 8px;
