@@ -122,7 +122,7 @@ export const splitName = (name: string): { stem: string; ext: string } => {
   return { stem: match?.[1] ?? name, ext: match?.[2] ?? '' }
 }
 
-const PLATFORMS: Record<string, string> = { macos: 'macOS', darwin: 'macOS', windows: 'Windows', win32: 'Windows', linux: 'Linux', ios: 'iOS', android: 'Android', cli: '终端' }
+const PLATFORMS: Record<string, string> = { macos: 'macOS', darwin: 'macOS', windows: 'Windows', win32: 'Windows', linux: 'Linux', ios: 'iOS', android: 'Android', web: '网页', cli: '终端' }
 export const platformLabel = (platform: string | undefined): string => (platform ? (PLATFORMS[platform] ?? platform) : '')
 
 // ---------- reminders

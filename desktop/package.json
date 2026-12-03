@@ -10,6 +10,8 @@
     "build": "vite build",
     "test": "tsc -p tsconfig.json",
     "dist": "tauri build",
+    "web": "vite --mode web",
+    "web:build": "vite build --mode web",
     "tauri": "tauri"
   },
   "devDependencies": {
