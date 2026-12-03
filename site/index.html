@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Circle：跑在你自己电脑上的私人 agent</title>
+    <meta name="description" content="Circle 是一个跑在你自己电脑上的私人 agent。手机和网页随时叫得动它；对话、文件和密钥都留在你的电脑上，中继只转发看不懂的密文。" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="site.css" />
+  </head>
+  <body>
+    <header class="nav">
+      <a class="brand" href="./" aria-label="Circle 首页">
+        <svg class="mark" viewBox="0 0 120 120" aria-hidden="true">
+          <path class="mark-shadow" d="M35.72 89.23 A38 38 0 1 0 89.23 35.72 A38 38 0 0 1 35.72 89.23 Z" />
+          <path class="mark-light" d="M89.23 35.72 A38 38 0 1 0 35.72 89.23 A38 38 0 0 1 89.23 35.72 Z" />
+        </svg>
+        Circle
+      </a>
+      <a class="button small" href="client/">打开网页版</a>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="disc" aria-hidden="true"></div>
+        <h1>你的 agent，<br />住在你自己的电脑上。</h1>
+        <p class="lead">Circle 是一个私人 agent：装在你的 Mac 上，替你查资料、整理日程、读文献、上网办事。手机和网页随时叫得动它，而对话、文件和密钥一直留在你自己的电脑上。</p>
+        <div class="actions">
+          <a class="button primary" href="client/">打开网页版</a>
+          <span class="note">Mac 版内测中</span>
+        </div>
+      </section>
+
+      <section class="points" aria-label="为什么是 Circle">
+        <article>
+          <h2>数据在你手里</h2>
+          <p>agent 跑在你的电脑上，被关在自己的工作目录里。要碰目录外的文件，每次都先问你。</p>
+        </article>
+        <article>
+          <h2>端到端加密</h2>
+          <p>手机、网页和电脑之间的消息都加密，经过中继转发。中继只看到密文，我们也看不到你说了什么。</p>
+        </article>
+        <article>
+          <h2>不要账号</h2>
+          <p>没有注册，也没有登录。agent 用自己生成的密钥证明身份，设备靠配对时记下的指纹认它。</p>
+        </article>
+      </section>
+
+      <section class="features">
+        <h2>它能做什么</h2>
+        <ul>
+          <li><strong>一条对话，一直延续。</strong>没有「新建对话」，它记得之前的事。</li>
+          <li><strong>在后台办事。</strong>查网页、盯日程、整理文献，结果回到这条对话里。</li>
+          <li><strong>需要你时弹卡片。</strong>确认、选择、填写登录信息，在哪台设备上回答都行。</li>
+          <li><strong>网站密码模型看不到。</strong>账号按网站绑定，模型只拿到句柄，看不到明文。</li>
+        </ul>
+      </section>
+
+      <section class="steps">
+        <h2>怎么开始</h2>
+        <ol>
+          <li><span class="num">1</span><div><strong>在 Mac 上装 Circle</strong><p>打开就会启动 agent，不需要命令行。</p></div></li>
+          <li><span class="num">2</span><div><strong>添加设备</strong><p>设置 → 通用 → 添加设备，会出一个一次性的二维码和配对码。</p></div></li>
+          <li><span class="num">3</span><div><strong>用手机或网页连上</strong><p>打开 <a href="client/">网页版</a>，扫码或粘贴配对码。核对一下 agent 的指纹，就连上了。</p></div></li>
+        </ol>
+      </section>
+    </main>
+
+    <footer>
+      <span>Circle · 建立在 dsh 之上</span>
+      <span>中继 circulus.top 对所有人开放，也可以自己部署</span>
+    </footer>
+  </body>
+</html>
