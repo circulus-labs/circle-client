@@ -165,8 +165,9 @@ function Detail({ secret, onEdit, onChanged, onDeleted }: { secret: SecretInfo; 
         </div>
         <div className="vault-line">
           <span className="vault-key">密码</span>
+          {/* Nothing of the password, not even its length or last characters: always the same dots. */}
           <span className="vault-value dots" aria-label="已保存">
-            {secret.hint || '••••••••'}
+            ••••••••
           </span>
         </div>
         <div className="vault-line">
