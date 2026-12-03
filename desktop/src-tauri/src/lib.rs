@@ -1,7 +1,7 @@
 // Circle desktop, native side. The page runs @circle/client-core itself; this side gives it
-// what a browser cannot: files for configuration and the history cache, the OS keychain for
-// the device credential, a save dialog, the dock badge, the HTTP / WebSocket / notification
-// / opener plugins, and (on macOS all-in-one builds) automatic supervision of the bundled
+// what a browser cannot: files for configuration and the history cache, the device credential
+// (a 0600 file on macOS, the OS keychain elsewhere), a save dialog, the dock badge, the HTTP /
+// WebSocket / notification / opener plugins, and (on macOS all-in-one builds) automatic supervision of the bundled
 // `~/.circle/workspace`-sandboxed local Circle Agent.
 use std::fs;
 use std::net::{SocketAddr, TcpStream};
@@ -287,9 +287,69 @@ fn store_delete<R: Runtime>(app: AppHandle<R>, scope: String, key: String) -> Re
     }
 }
 
-// ------------------------------------------------------------------ device credential (OS keychain)
+// ------------------------------------------------------------------ device credential
 
-#[cfg(not(target_os = "android"))]
+// macOS: a file only this user can read, next to the app's other data (the way dsh and codex keep
+// their credentials, and the bundled agent keeps its identity key in ~/.circle). The keychain
+// trusts an app by its code signature; an ad-hoc signed build changes it on every build, so every
+// update asked for the login password before Circle could start.
+#[cfg(target_os = "macos")]
+fn secret_path<R: Runtime>(app: &AppHandle<R>, key: &str) -> Result<PathBuf, String> {
+    let mut dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    if let Some(p) = profile() {
+        dir.push(format!("profile-{p}"));
+    }
+    dir.push("secrets");
+    if key.is_empty() || !key.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+        return Err("bad key".into());
+    }
+    dir.push(key);
+    Ok(dir)
+}
+
+#[cfg(target_os = "macos")]
+#[tauri::command]
+fn secret_get<R: Runtime>(app: AppHandle<R>, key: String) -> Result<Option<String>, String> {
+    match fs::read_to_string(secret_path(&app, &key)?) {
+        Ok(value) => Ok(Some(value)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[tauri::command]
+fn secret_set<R: Runtime>(app: AppHandle<R>, key: String, value: String) -> Result<(), String> {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+    let path = secret_path(&app, &key)?;
+    let dir = path.parent().unwrap();
+    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    set_mode(dir, 0o700);
+    // Created 0600 from the start, so the value is never readable by others, even for a moment.
+    let partial = path.with_extension("part");
+    let _ = fs::remove_file(&partial);
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&partial)
+        .map_err(|e| e.to_string())?;
+    file.write_all(value.as_bytes()).and_then(|_| file.sync_all()).map_err(|e| e.to_string())?;
+    fs::rename(&partial, &path).map_err(|e| e.to_string())
+}
+
+#[cfg(target_os = "macos")]
+#[tauri::command]
+fn secret_delete<R: Runtime>(app: AppHandle<R>, key: String) -> Result<(), String> {
+    match fs::remove_file(secret_path(&app, &key)?) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+        _ => Ok(()),
+    }
+}
+
+// Elsewhere the OS keychain: iOS Keychain, Windows Credential Manager, Secret Service on Linux.
+#[cfg(not(any(target_os = "android", target_os = "macos")))]
 fn keychain(key: &str) -> Result<keyring::Entry, String> {
     let service = match profile() {
         Some(p) => format!("Circle ({p})"),
@@ -298,7 +358,7 @@ fn keychain(key: &str) -> Result<keyring::Entry, String> {
     keyring::Entry::new(&service, key).map_err(|e| e.to_string())
 }
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "macos")))]
 #[tauri::command]
 fn secret_get(key: String) -> Result<Option<String>, String> {
     match keychain(&key)?.get_password() {
@@ -308,13 +368,13 @@ fn secret_get(key: String) -> Result<Option<String>, String> {
     }
 }
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "macos")))]
 #[tauri::command]
 fn secret_set(key: String, value: String) -> Result<(), String> {
     keychain(&key)?.set_password(&value).map_err(|e| e.to_string())
 }
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "macos")))]
 #[tauri::command]
 fn secret_delete(key: String) -> Result<(), String> {
     match keychain(&key)?.delete_credential() {
