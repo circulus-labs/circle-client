@@ -9,10 +9,11 @@ import { Papers } from './components/Papers'
 import { BrowserView } from './components/BrowserView'
 import { Reminders } from './components/Reminders'
 import { Sidebar } from './components/Sidebar'
+import { Island } from './components/Island'
 import { Banner, TopBar } from './components/TopBar'
 import { Welcome } from './components/Welcome'
-import { isOverdue } from './format'
-import { CloseIcon } from './icons'
+import { isOverdue, toolLabel } from './format'
+import { CloseIcon, MenuIcon } from './icons'
 import { rememberedPanel, rememberPanel, visiblePanels, type PanelId } from './panels'
 import { Settings } from './settings/Settings'
 import { useToast } from './toasts'
@@ -45,6 +46,8 @@ export function App() {
   const [panel, setPanel] = useState<PanelId>(rememberedPanel)
   const [browserPreview, setBrowserPreview] = useState(false)
   const browserTrigger = useRef<HTMLButtonElement>(null)
+  /** The card the island holds; the conversation leaves it out. */
+  const [islandCard, setIslandCard] = useState<string | undefined>()
 
   useEffect(() => {
     const offs = [
@@ -118,6 +121,17 @@ export function App() {
   const running = connected && status.agent.state === 'running'
   const ctx = useMemo(() => ({ binding, connected, onAnswer, onView: setViewing, onOpenPanel: selectPanel }), [binding, connected, onAnswer, selectPanel])
   const panels = useMemo(() => visiblePanels(state?.features ?? []), [state?.features])
+  const openCards = useMemo(() => (state?.items ?? []).filter((i): i is Extract<TimelineItem, { kind: 'card' }> => i.kind === 'card' && i.status === 'open'), [state?.items])
+  // The step the agent is on: the newest tool call still running (the island shows its name).
+  const step = useMemo(() => {
+    const items = state?.items ?? []
+    for (let i = items.length - 1; i >= 0; i--) {
+      const item = items[i]!
+      if (item.kind === 'user') break
+      if (item.kind === 'tool' && item.status === 'running' && item.name !== 'ask_user_question' && item.name !== 'secrets_request') return toolLabel(item.name)
+    }
+    return undefined
+  }, [state?.items])
   const overdue = useMemo(() => (state?.reminders ?? []).filter(r => isOverdue(r)).length, [state?.reminders])
 
   if (!state) return null
@@ -145,21 +159,28 @@ export function App() {
       <div className="app" data-panel={shown}>
         <Sidebar panels={panels} active={shown} badges={{ reminders: overdue }} onSelect={selectPanel} onSettings={() => setSettingsOpen(true)} drawer={drawer} />
         <div className="app-main">
-          <TopBar
-            status={status}
-            binding={binding}
-            onReconnect={() => void api.reconnect()}
-            onSettings={() => setSettingsOpen(true)}
-            {...(phone ? { onMenu: () => setDrawerOpen(true) } : {})}
-            activity={shown === 'chat' ? {
-              running,
-              browser: canPreviewBrowser ? { open: previewOpen, triggerRef: browserTrigger, onToggle: () => setBrowserPreview(open => !open) } : undefined,
-            } : undefined}
-          />
+          {/* No top bar once paired: only the island, floating at the top centre. The strip it sits in drags the window. */}
+          <header className="topbar island-bar" data-tauri-drag-region>
+            {phone && (
+              <button type="button" className="menu-button" aria-label="打开菜单" title="菜单" onClick={() => setDrawerOpen(true)}>
+                <MenuIcon />
+              </button>
+            )}
+            <Island
+              status={status}
+              running={running}
+              step={step}
+              cards={openCards}
+              ctx={ctx}
+              browser={shown === 'chat' && canPreviewBrowser ? { open: previewOpen, triggerRef: browserTrigger, onToggle: () => setBrowserPreview(open => !open) } : undefined}
+              onReconnect={() => void api.reconnect()}
+              onCardShown={setIslandCard}
+            />
+          </header>
           <Banner status={status} />
           {shown === 'chat' && (
             <div className="chat-workspace">
-              <Conversation items={state.items} ctx={ctx} running={running} follow={follow} dock={<Composer running={running} canDrop={!settingsOpen} onStop={onStop} />} />
+              <Conversation items={state.items} hide={islandCard} ctx={ctx} running={running} follow={follow} dock={<Composer running={running} canDrop={!settingsOpen} onStop={onStop} />} />
               {previewOpen && (
                 <aside
                   id="chat-browser-preview"

@@ -1498,62 +1498,285 @@ body[data-platform='macos'] .app .topbar {
   min-height: 49px;
 }
 
-.app[data-panel='chat'] .sidebar:not(.drawer) .sidebar-logo {
+/* ---------- the island (in place of a top bar once paired) ---------- */
+
+/* No bar: the island floats over the content, which scrolls on under it. Only a soft blur at
+   the very top, fading out downwards, keeps text from running into it. The strip lets clicks
+   through, except on macOS where it drags the window. */
+body {
+  --top-space: 66px;
+}
+.app .topbar.island-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  min-height: var(--top-space);
+  padding: 0 16px;
+  border-bottom: none;
+  background: none;
+  pointer-events: none;
+}
+.app .topbar.island-bar > * {
+  pointer-events: auto;
+}
+body[data-platform='macos'] .app .topbar.island-bar {
+  pointer-events: auto;
+}
+.app .topbar.island-bar::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 -10px;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--bg) 75%, transparent), transparent);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 35%, transparent);
+  mask-image: linear-gradient(to bottom, #000 35%, transparent);
+  pointer-events: none;
+}
+.app main {
+  padding-top: calc(var(--top-space) + 8px);
+}
+.app .panel-scroll,
+.app .papers-list,
+.app .paper-head,
+.app > .app-main > .browser-view,
+.chat-browser-preview {
+  padding-top: calc(var(--top-space) + 4px);
+}
+/* Stacked (narrow), an open paper sits below the list and is already clear of the island. */
+@media (max-width: 720px) {
+  .app .paper-head {
+    padding-top: 24px;
+  }
+}
+.app .banner {
+  position: absolute;
+  z-index: 6;
+  top: var(--top-space);
+  left: 16px;
+  right: 16px;
+  border-radius: 18px;
+}
+/* The island carries the mark: the rail's own logo would be a second one. */
+.sidebar:not(.drawer) .sidebar-logo {
   visibility: hidden;
 }
-.chat-activity {
-  flex: none;
+.island {
+  /* The mark's idea (circle-docs/design.md): a disc raised a little from the page, lit from the
+     upper left, so its upper-left edge glows and it casts a shadow to the lower right; the disc
+     itself is the page's own colour. Drawn with soft shadows, it works on any shape, so the
+     circle, the capsule and the card are all that one raised disc. --island-turn is where the
+     shadow falls (45deg = lower right); the glow and the lit edge are opposite. */
+  --island-lift: 3px;
+  --island-blur: 3px;
+  --island-glow: #fff;
+  --island-shade: rgb(28 28 30 / 0.42);
+  --island-edge-light: #fff;
+  --island-edge-dark: rgb(28 28 30 / 0.12);
+  --island-dx: calc(var(--island-lift) * cos(var(--island-turn)));
+  --island-dy: calc(var(--island-lift) * sin(var(--island-turn)));
+  --island-ex: calc(cos(var(--island-turn)) * 1px);
+  --island-ey: calc(sin(var(--island-turn)) * 1px);
+  position: absolute;
+  top: 14px;
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+  /* Sized by the spring (spring.ts); this is only the first frame's. */
+  width: 44px;
+  height: 44px;
+  border-radius: 22px;
+  overflow: hidden;
+  background: var(--bg);
+  box-shadow:
+    calc(-1 * var(--island-dx)) calc(-1 * var(--island-dy)) var(--island-blur) var(--island-glow),
+    calc(-1 * var(--island-dx)) calc(-1 * var(--island-dy)) var(--island-blur) var(--island-glow),
+    var(--island-dx) var(--island-dy) var(--island-blur) var(--island-shade),
+    inset var(--island-ex) var(--island-ey) 0 var(--island-edge-light),
+    inset calc(-1 * var(--island-ex)) calc(-1 * var(--island-ey)) 0 var(--island-edge-dark);
+  /* No transform here: it would trap the card's fixed-position children. */
+  transition: opacity 0.4s ease;
+}
+@media (prefers-color-scheme: dark) {
+  .island {
+    --island-glow: rgb(255 255 255 / 0.16);
+    --island-shade: rgb(0 0 0 / 0.95);
+    --island-edge-light: rgb(255 255 255 / 0.3);
+    --island-edge-dark: rgb(0 0 0 / 0.6);
+  }
+}
+@property --island-turn {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 45deg;
+}
+.island-content {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  animation: island-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) 0.06s backwards;
+}
+@keyframes island-in {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+    scale: 0.94;
+  }
+}
+.island-mark {
   display: flex;
-}
-.chat-activity-pill {
-  display: inline-flex;
   align-items: center;
-  min-height: 34px;
-  padding: 0 5px;
-  border: 1px solid transparent;
+  justify-content: center;
+  height: 44px;
+  min-width: 44px;
+  padding: 0;
+  border: none;
   border-radius: 999px;
-  font-size: 12px;
-  line-height: 1;
+  background: none;
   color: var(--text);
-  transition: background 180ms ease, border-color 180ms ease, padding 180ms ease;
+  font-size: 13px;
+  white-space: nowrap;
 }
-.chat-activity-pill .logo {
-  width: 30px;
-  height: 30px;
+button.island-mark {
+  cursor: pointer;
+}
+.island[data-mode='capsule'] .island-mark {
+  padding: 0 20px;
+}
+.island-words {
+  font-size: 14px;
+  font-weight: 500;
+  animation: island-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+/* Working: a light sweeps over the words. Only the words repaint: the disc's light stays put
+   (turning it every frame made the whole window repaint under the blur at the top). */
+.island[data-running='true'] .island-words {
+  background: linear-gradient(90deg, var(--muted) 0%, var(--muted) 35%, var(--text) 50%, var(--muted) 65%, var(--muted) 100%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation:
+    island-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) backwards,
+    island-shimmer 1.8s linear infinite;
+}
+@keyframes island-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0% 0;
+  }
+}
+
+/* Working: the capsule breathes, a little larger and back. Only `scale` (on the compositor, no
+   repaint); never while it holds a card (a transform would trap the card's fixed children). */
+.island[data-running='true'][data-mode='capsule'] {
+  animation: island-breath 2.2s ease-in-out infinite;
+}
+@keyframes island-breath {
+  50% {
+    scale: 1.045;
+  }
+}
+
+/* How raised it stands says whether the agent can be reached: flat while it cannot. Colour
+   only for trouble, in the shadow. */
+.island[data-link='waking'],
+.island[data-link='offline'] {
+  --island-lift: 1px;
+  --island-blur: 2px;
+  --island-shade: rgb(28 28 30 / 0.12);
+  opacity: 0.6;
+  animation: island-breathe 1.6s ease-in-out infinite;
+}
+.island[data-link='degraded'] {
+  --island-shade: color-mix(in srgb, var(--warn) 55%, transparent);
+}
+.island[data-link='error'] {
+  --island-shade: color-mix(in srgb, var(--danger) 55%, transparent);
+}
+.island[data-link='error'] .island-words {
+  color: var(--danger);
+}
+@keyframes island-breathe {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+/* Holding a card: the card's own look, without its frame (the island is the frame). */
+.island-card {
+  width: min(440px, calc(100vw - 32px));
+  /* As tall as its card needs; it scrolls only when the window itself is too short. */
+  max-height: calc(100vh - var(--top-space) + 30px);
+  max-height: calc(100dvh - var(--top-space) + 30px);
+  overflow-y: auto;
+  padding: 10px 14px 14px;
+}
+.island-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.island-card-count {
+  flex: 1;
+  font-size: 12px;
+  color: var(--muted);
+}
+.island-card .row {
   margin: 0;
 }
-.chat-activity-label {
-  visibility: hidden;
-  max-width: 0;
-  overflow: hidden;
-  opacity: 0;
-  white-space: nowrap;
-  transition: max-width 180ms ease, opacity 180ms ease;
+/* A login asked for: typed right in the island, no dialog. The tile beside the title, as on
+   the chat's credential card, to keep the island short. */
+.island-card .credential-form {
+  padding: 2px 4px 2px;
+  text-align: left;
 }
-.chat-activity[data-running='true'] .chat-activity-pill,
-button.chat-activity-pill:hover,
-.chat-activity-pill[aria-expanded='true'] {
-  border-color: var(--border);
-  background: var(--surface);
+.island-card .credential-head {
+  flex-direction: row;
+  gap: 12px;
 }
-.chat-activity[data-running='true'] .chat-activity-pill {
-  padding-right: 12px;
+.island-card .credential-form .vault-tile.large {
+  width: 40px;
+  height: 40px;
+  margin: 0;
+  border-radius: 12px;
 }
-.chat-activity[data-running='true'] .chat-activity-label {
-  visibility: visible;
-  max-width: 6em;
-  opacity: 1;
+.island-card .credential-head-text {
+  gap: 2px;
+  min-width: 0;
 }
-.chat-activity[data-running='true'] .logo {
-  animation: circle-activity-spin 1.55s linear infinite;
+.island-card .credential-form h3 {
+  margin: 0;
+  font-size: 16px;
 }
-@keyframes circle-activity-spin {
-  to { transform: rotate(360deg); }
+.island-card .credential-lead {
+  margin: 0;
 }
+.island-card .card {
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  box-shadow: none;
+}
+
+/* iPhone: below the status bar, level with the floating menu button. */
+body[data-platform='ios'] .island {
+  top: calc(env(safe-area-inset-top, 0px) + 10px);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .chat-activity[data-running='true'] .logo { animation: none; }
-  .chat-activity-pill,
-  .chat-activity-label { transition: none; }
+  .island,
+  .island-content,
+  .island-words {
+    animation: none !important;
+  }
 }
 
 .chat-workspace {
@@ -1600,16 +1823,10 @@ button.chat-activity-pill:hover,
     position: absolute;
     z-index: 5;
     inset: var(--top-space, 0px) 0 var(--tabbar-space, 0px) auto;
+    padding-top: 0;
     width: min(100%, 380px);
     box-shadow: var(--shadow-float);
   }
-}
-body[data-platform='ios'] .chat-activity-pill {
-  min-height: 44px;
-  background: var(--glass-fill);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
-  box-shadow: var(--glass-edge), var(--shadow-float);
 }
 
 /* Narrow windows and phones: a floating glass bar at the bottom (iOS tab bar style); content
@@ -3160,7 +3377,7 @@ dialog.credential-dialog {
   border-radius: 28px;
   text-align: center;
 }
-.credential-dialog form {
+.credential-form {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -3184,7 +3401,19 @@ dialog.credential-dialog {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.credential-dialog h3 {
+/* The dialog: the vault tile above the title, all centred. */
+.credential-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.credential-head-text {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.credential-form h3 {
   margin: 4px 0 0;
   font-size: 18px;
 }
@@ -3198,10 +3427,10 @@ dialog.credential-dialog {
   font-size: 13px;
   color: var(--muted);
 }
-.credential-dialog .login-fields {
+.credential-form .login-fields {
   margin-top: 6px;
 }
-.credential-dialog .save-check {
+.credential-form .save-check {
   display: flex;
   align-items: center;
   gap: 8px;

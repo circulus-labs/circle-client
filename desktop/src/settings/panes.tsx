@@ -5,6 +5,8 @@ import { QrCode } from '../components/QrCode'
 import { AccountForms } from '../components/Account'
 import { platformLabel, timeOf } from '../format'
 import { useToast } from '../toasts'
+import { setVerbose, useVerbose } from '../prefs'
+import { Switch } from './Plugins'
 
 /** Settings → 通用 → Circle 账号: who is signed in (checked with the server), sign out here or everywhere. */
 function AccountSection({ account, accountServer }: { account: Account | null; accountServer: string }) {
@@ -130,8 +132,17 @@ export function General({ binding, account, accountServer }: { binding: Binding;
       setPairingError(cleanError(error))
     }
   }
+  const verbose = useVerbose()
   return (
     <section className="pane">
+      <h4>对话</h4>
+      <div className="group">
+        <div className="row-item">
+          <span className="label">详细模式：在对话里列出每一步工具调用</span>
+          <Switch label="详细模式" on={verbose} onChange={async on => setVerbose(on)} />
+        </div>
+      </div>
+      <p className="muted">关着时，顶部的 Circle 会显示 agent 正在做的这一步。</p>
       <h4>服务器</h4>
       <div className="group">
         <div className="row-item">

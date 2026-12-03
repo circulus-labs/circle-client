@@ -1,6 +1,6 @@
 // Brand, connection status (with a reconnect countdown), settings button; plus the banner
 // under it for an offline or unusable agent.
-import { useEffect, useState, type Ref } from 'react'
+import { useEffect, useState } from 'react'
 import type { Binding, ConnectionStatus } from '../bridge'
 import { GearIcon, Logo, MenuIcon } from '../icons'
 
@@ -11,11 +11,6 @@ const AGENT_LABELS: Record<string, string> = {
   running: '正在处理',
   restarting: 'agent 重启中…',
   unavailable: 'agent 不可用',
-}
-
-interface ChatActivity {
-  running: boolean
-  browser?: { open: boolean; triggerRef: Ref<HTMLButtonElement>; onToggle: () => void }
 }
 
 /** Re-renders every second while `active`, for countdowns. */
@@ -34,7 +29,6 @@ export function TopBar({
   onReconnect,
   onSettings,
   onMenu,
-  activity,
 }: {
   status: ConnectionStatus
   binding: Binding | null
@@ -42,7 +36,6 @@ export function TopBar({
   onSettings: () => void
   /** Phones: a round menu button in place of the logo opens the drawer (panels and settings). */
   onMenu?: () => void
-  activity?: ChatActivity
 }) {
   useTick(status.phase === 'reconnecting')
   // Phones: no separate reconnect button; while reconnecting the status pill itself is one.
@@ -53,7 +46,7 @@ export function TopBar({
   switch (status.phase) {
     case 'connected':
       state = status.agent.state === 'idle' || status.agent.state === 'running' ? 'connected' : 'degraded'
-      label = activity?.running ? AGENT_LABELS.idle : (AGENT_LABELS[status.agent.state] ?? status.agent.state)
+      label = AGENT_LABELS[status.agent.state] ?? status.agent.state
       break
     case 'reconnecting': {
       state = 'disconnected'
@@ -73,39 +66,16 @@ export function TopBar({
       break
   }
   const title = binding ? `${binding.baseUrl} · ${status.phase === 'connected' ? (status.agent.model ?? '') : ''}` : ''
-  const browser = activity?.browser
-  const browserLabel = browser?.open ? '关闭浏览器预览' : '打开浏览器预览'
-  const activityMark = <><Logo /><span className="chat-activity-label">正在处理</span></>
   return (
     <header className="topbar" data-tauri-drag-region>
       {onMenu ? (
         <button type="button" className="menu-button" aria-label="打开菜单" title="菜单" onClick={onMenu}>
           <MenuIcon />
         </button>
-      ) : !activity && (
+      ) : (
         <div className="brand" data-tauri-drag-region>
           <Logo />
           <span className="name">Circle</span>
-        </div>
-      )}
-      {activity && (
-        <div className="chat-activity" data-running={activity.running}>
-          {browser ? (
-            <button
-              type="button"
-              className="chat-activity-pill"
-              ref={browser.triggerRef}
-              aria-expanded={browser.open}
-              aria-controls={browser.open ? 'chat-browser-preview' : undefined}
-              aria-label={`Circle${activity.running ? ' 正在处理，' : '，'}${browserLabel}`}
-              title={browserLabel}
-              onClick={browser.onToggle}
-            >
-              {activityMark}
-            </button>
-          ) : (
-            <div className="chat-activity-pill" aria-label={activity.running ? 'Circle 正在处理' : 'Circle'}>{activityMark}</div>
-          )}
         </div>
       )}
       {binding &&

@@ -222,7 +222,7 @@ function PluginIcon({ id }: { id: string }) {
 }
 
 /** An on/off switch (a checkbox styled as one, so keyboards and screen readers get a real control). */
-function Switch({ label, on, onChange }: { label: string; on: boolean; onChange: (on: boolean) => Promise<void> }) {
+export function Switch({ label, on, onChange }: { label: string; on: boolean; onChange: (on: boolean) => Promise<void> }) {
   const [saving, setSaving] = useState(false)
   return (
     <label className="switch" title={on ? '关闭' : '打开'}>
