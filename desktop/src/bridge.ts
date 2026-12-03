@@ -125,6 +125,8 @@ export interface NativeTabs {
 
 export interface CircleBridge {
   platform: string
+  /** The Mac app that brings its own agent: this window is bound to it for good. */
+  hasLocalAgent: boolean
   /** Present where the platform has a native tab bar (iOS). */
   nativeTabs?: NativeTabs
   state(): Promise<AppState>

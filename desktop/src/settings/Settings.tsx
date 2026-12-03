@@ -57,6 +57,9 @@ export function Settings({
     } else if (!open && dialog.open) dialog.close()
   }, [open, list])
 
+  // The Mac app with its own agent: this window and that agent belong together, so there is no
+  // signing this device out (other devices are removed under 设置 → 通用 → 设备).
+  const canSignOut = !api.hasLocalAgent
   const signOut = async () => {
     if (!(await ask('退出这台设备？agent 会忘掉它，本机的对话缓存也会清掉。agent 里的对话不受影响。'))) return
     onSignOut()
@@ -78,10 +81,12 @@ export function Settings({
             </button>
           ))}
           <span className="spacer" />
-          <button type="button" className="nav-item danger" onClick={signOut}>
-            {NavIcons.signOut}
-            <span>退出</span>
-          </button>
+          {canSignOut && (
+            <button type="button" className="nav-item danger" onClick={signOut}>
+              {NavIcons.signOut}
+              <span>退出</span>
+            </button>
+          )}
         </nav>
       )}
 
@@ -110,12 +115,14 @@ export function Settings({
                 </button>
               ))}
             </div>
-            <div className="list-group">
-              <button type="button" className="list-row danger" onClick={signOut}>
-                {NavIcons.signOut}
-                <span className="list-label">退出这台设备</span>
-              </button>
-            </div>
+            {canSignOut && (
+              <div className="list-group">
+                <button type="button" className="list-row danger" onClick={signOut}>
+                  {NavIcons.signOut}
+                  <span className="list-label">退出这台设备</span>
+                </button>
+              </div>
+            )}
           </div>
         )}
         {open && pane === 'general' && <General binding={binding} account={account} accountServer={accountServer} />}
