@@ -95,7 +95,9 @@ export async function createBridge(host: Host): Promise<CircleBridge> {
 
   /**
    * Every launch: start the bundled agent, then connect to it. A binding from an older build that
-   * went through the relay, or to a port the agent no longer uses, is replaced by a loopback one.
+   * went through the relay, or to a port the agent no longer uses, is replaced by a loopback one,
+   * and so is one whose credential is gone (an update that keeps it elsewhere, a cleared store):
+   * this window belongs to the agent on this Mac, so it pairs again by itself instead of asking.
    * Without a binding the welcome screen pairs (connectLocalAgent).
    */
   const keepLocalAgent = async (tries = 4): Promise<void> => {
@@ -103,7 +105,8 @@ export async function createBridge(host: Host): Promise<CircleBridge> {
     if (!localAgent || !binding) return
     try {
       const address = await localAgent.start()
-      if (!binding.e2e && binding.baseUrl === address) client.reconnectNow()
+      const lost = client.status.phase === 'needs-attention' && client.status.reason === 'signed-out'
+      if (!lost && !binding.e2e && binding.baseUrl === address) client.reconnectNow()
       else await connectLocalAgent(binding.device.name, () => {})
     } catch (e) {
       console.warn('local agent', e)
@@ -178,6 +181,7 @@ export async function createBridge(host: Host): Promise<CircleBridge> {
 
   return {
     platform: info.platform,
+    hasLocalAgent: !!localAgent,
     nativeTabs: host.nativeTabs,
     state: async () => state(),
     probe: address => client.probe(address),
