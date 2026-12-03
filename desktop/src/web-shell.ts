@@ -18,6 +18,7 @@
 import type { KeyValueStore, Platform, SecretStore } from '@circle/client-core'
 import type { CircleBridge } from './bridge'
 import { createBridge, type HostInfo } from './shell-common'
+import { webScanner } from './web-scanner'
 
 declare const __CIRCLE_VERSION__: string | undefined
 
@@ -161,6 +162,8 @@ export async function createShell(): Promise<CircleBridge> {
       const nav = navigator as BadgeNavigator
       void (count > 0 ? nav.setAppBadge?.(count) : nav.clearAppBadge?.())?.catch(() => {})
     },
+    // Phones and tablets scan the pairing QR code with the camera, like the app.
+    scanner: webScanner(info.platform !== 'web' || matchMedia('(pointer: coarse)').matches),
     openUrl: async url => void window.open(url, '_blank', 'noopener,noreferrer'),
     saveFile: async (data, name) => {
       const url = URL.createObjectURL(new Blob([data]))

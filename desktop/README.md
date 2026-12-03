@@ -145,7 +145,8 @@ pnpm web:build    # 构建到 dist-web/，任何静态文件服务器都能托�
 - **存储**：配置、历史缓存、设备凭证都在 IndexedDB（库名 `circle`）。设备凭证（里面有端到端的设备私钥）用 WebCrypto 生成的不可导出 AES-GCM 密钥加密后再存，库里没有明文；但它比不上系统钥匙串：同一个源上跑的脚本都能让浏览器解密，浏览器也可能清掉网站数据（Safari 几周不访问会清），那样就要重新配对
 - **必须是安全上下文**：WebCrypto 只在 https（或本机的 `http://localhost`）下可用。用普通 http 从别的机器打开时，页面拒绝配对并提示改用 https，不会把凭证明文存下来
 - **连接**：端到端模式直接用浏览器的 WebSocket，不需要别的。v1 网关的设备凭证放在 WebSocket 子协议里（`circle.v1`, `circle.auth.<token>`，浏览器不能自定义请求头），网关的 HTTP API 要允许页面的源（CORS）。**部署时注意**：放在反向代理后面时，有的代理会把 `Sec-WebSocket-Protocol` 请求头记进访问日志，等于把 v1 的设备凭证写进了日志，要在代理里关掉这个头的日志（端到端模式下子协议里没有凭证）
-- **和 Tauri 版的差别**：没有自带的 agent、扫码和原生对话框（用浏览器自己的）；通知用 Notification API（iOS 只有加到主屏幕后才有）；角标用 `setAppBadge`，不支持时改页面标题；附件通过下载保存；回复里的链接在新标签页打开
+- **扫码配对**：手机和平板上用浏览器的相机扫配对二维码（`src/web-scanner.ts`）；有 `BarcodeDetector` 的浏览器（Android Chrome）用它解码，Safari 没有，就按需加载 jsQR。电脑浏览器不显示扫码，粘贴配对码
+- **和 Tauri 版的差别**：没有自带的 agent 和原生对话框（用浏览器自己的）；通知用 Notification API（iOS 只有加到主屏幕后才有）；角标用 `setAppBadge`，不支持时改页面标题；附件通过下载保存；回复里的链接在新标签页打开
 - **还没做**：PWA 清单和 service worker、手机布局的细调、Safari / iPhone / Android 上的测试
 
 ## 已知限制
