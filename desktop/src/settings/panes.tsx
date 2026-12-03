@@ -179,8 +179,9 @@ export function General({ binding, account, accountServer }: { binding: Binding;
           <span className="value">{binding.device.name}</span>
         </div>
       </div>
-      {/* A phone only joins: adding devices is the agent's own Mac's business. No accounts in 0.2. */}
-      {canAddDevices && !phone && (
+      {/* Any paired device can add another: the agent makes the code and sends it over the
+          end-to-end channel, so a phone away from home can add a laptop or a browser. */}
+      {canAddDevices && (
         <>
           <h4>添加设备</h4>
           <div className="group">
@@ -204,7 +205,7 @@ export function General({ binding, account, accountServer }: { binding: Binding;
             )}
           </div>
           <p className="muted">
-            {pairingError || (pairing ? `用手机的 Circle 或系统相机扫码，电脑上就粘贴上面这串。别让别人拍到：谁先用谁就连上你的 agent。只能用一次，${timeOf(pairing.expiresAt)} 前有效。` : '配对码由 agent 生成，经过加密通道送到这里，中继看不到。')}
+            {pairingError || (pairing ? `${phone ? '用另一台手机的 Circle 或系统相机扫码' : '用手机的 Circle 或系统相机扫码'}，电脑或网页版（circulus.top）就粘贴上面这串。别让别人拍到：谁先用谁就连上你的 agent。只能用一次，${timeOf(pairing.expiresAt)} 前有效。` : '配对码由 agent 生成，经过加密通道送到这里，中继看不到。')}
           </p>
         </>
       )}
