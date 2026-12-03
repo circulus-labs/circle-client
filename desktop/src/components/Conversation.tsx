@@ -6,13 +6,22 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import type { TimelineItem } from '../bridge'
 import { ArrowDownIcon, Logo } from '../icons'
+import { useVerbose } from '../prefs'
 import { TimelineRow, type ItemContext } from './items'
 
 const NEAR_BOTTOM = 120
 /** How far above the bottom before the jump button shows. */
 const FAR_FROM_BOTTOM = 400
 
-export function Conversation({ items, ctx, running, follow, dock }: { items: TimelineItem[]; ctx: ItemContext; running: boolean; follow: number; dock: ReactNode }) {
+export function Conversation({ items, hide, ctx, running, follow, dock }: {
+  items: TimelineItem[]
+  /** An item shown elsewhere (the card the island holds). */
+  hide?: string
+  ctx: ItemContext
+  running: boolean
+  follow: number
+  dock: ReactNode
+}) {
   const scroller = useRef<HTMLElement>(null)
   const dockRef = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
@@ -75,7 +84,9 @@ export function Conversation({ items, ctx, running, follow, dock }: { items: Tim
     el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
   }
 
-  const visible = items.filter(item => !(item.kind === 'tool' && item.name === 'ask_user_question'))
+  // Tool calls only in 详细模式: otherwise the island names the step the agent is on.
+  const verbose = useVerbose()
+  const visible = items.filter(item => item.key !== hide && !(item.kind === 'tool' && (!verbose || item.name === 'ask_user_question')))
   return (
     <div className="chat">
       <main id="scroller" ref={scroller} onScroll={onScroll} onPointerDown={closeKeyboard} style={{ paddingBottom: `calc(${dockHeight + 16}px + var(--tabbar-space, 0px))` }}>
