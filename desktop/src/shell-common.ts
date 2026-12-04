@@ -69,6 +69,7 @@ export async function createBridge(host: Host): Promise<CircleBridge> {
     features: client.features(),
     reminders: client.reminders(),
     papers: client.papers(),
+    feeds: client.feeds(),
   })
 
   /** The account's token, for pairing through its own relay only: a pairing code can name any server. */
@@ -244,6 +245,11 @@ export async function createBridge(host: Host): Promise<CircleBridge> {
     createReminder: input => client.createReminder(input),
     updateReminder: (id, patch) => client.updateReminder(id, patch),
     deleteReminder: id => client.deleteReminder(id),
+    runReminder: id => client.runReminder(id),
+    refreshFeeds: () => client.refreshFeeds(),
+    loadMoreFeeds: () => client.loadMoreFeeds(),
+    patchFeedItem: (id, patch) => client.patchFeedItem(id, patch),
+    feedImage: id => client.feedImage(id),
     paperPdf: id => client.paperPdf(id),
     paperDocument: (kind, name) => client.paperDocument(kind, name),
     setToolPolicy: (id, tool, policy) => client.setToolPolicy(id, tool, policy),
@@ -290,6 +296,7 @@ export async function createBridge(host: Host): Promise<CircleBridge> {
     onReminders: callback => client.on('reminders', callback),
     onSettings: callback => client.on('settings', callback),
     onPapers: callback => client.on('papers', callback),
+    onFeeds: callback => client.on('feeds', callback),
   }
 }
 

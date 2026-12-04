@@ -1,4 +1,4 @@
-// Plugins pane: the agent's Circle plugins (文献, 日程 …). Each can be turned off, and each of its
+// Plugins pane: the agent's Circle plugins (文献, 目标和定时任务 …). Each can be turned off, and each of its
 // tools set to 允许 / 先问我 / 不允许, the same way as a connector's (see Connectors.tsx). The
 // list opens one plugin's page, like the connectors pane.
 //
@@ -11,7 +11,7 @@ import { useToast } from '../toasts'
 import { ToolPermissions, type ConnectorsHead } from './Connectors'
 
 /** A plugin that is also a panel uses the panel's icon. */
-const ICONS: Record<string, ReactNode> = { papers: PanelIcons.papers, reminders: PanelIcons.reminders }
+const ICONS: Record<string, ReactNode> = { papers: PanelIcons.papers, reminders: PanelIcons.reminders, feeds: PanelIcons.feeds }
 
 export function Plugins({ active, onHead }: { active: boolean; onHead: (head: ConnectorsHead | null) => void }) {
   const toast = useToast()

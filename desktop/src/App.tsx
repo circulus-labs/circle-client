@@ -1,13 +1,15 @@
-// Root: keeps the shell's state (status, binding, timeline, reminders) in sync and picks the
+// Root: keeps the shell's state (status, binding, timeline, reminders, feed) in sync and picks the
 // screen. Once paired: the sidebar (the panels the server supports) and the open panel.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, cleanError, type AppState, type Attachment, type CardResponse, type TimelineItem } from './bridge'
 import { ImageViewer } from './attachments'
 import { Composer } from './components/Composer'
 import { Conversation } from './components/Conversation'
+import { Feeds } from './components/Feeds'
 import { Papers } from './components/Papers'
 import { BrowserView } from './components/BrowserView'
 import { Reminders } from './components/Reminders'
+import { Tasks } from './components/Tasks'
 import { Sidebar } from './components/Sidebar'
 import { Island } from './components/Island'
 import { Banner, TopBar } from './components/TopBar'
@@ -66,6 +68,7 @@ export function App() {
       api.onFeatures(features => setState(s => s && { ...s, features })),
       api.onReminders(reminders => setState(s => s && { ...s, reminders })),
       api.onPapers(papers => setState(s => s && { ...s, papers })),
+      api.onFeeds(feeds => setState(s => s && { ...s, feeds })),
       api.onAccount(account => setState(s => s && { ...s, account })),
     ]
     api.state().then(initial => {
@@ -201,6 +204,8 @@ export function App() {
               )}
             </div>
           )}
+          {shown === 'feeds' && <Feeds feed={state.feeds} connected={connected} onAsk={askAgent} />}
+          {shown === 'tasks' && <Tasks reminders={state.reminders} connected={connected} />}
           {shown === 'reminders' && <Reminders reminders={state.reminders} connected={connected} />}
           {shown === 'papers' && <Papers library={state.papers} connected={connected} onAsk={askAgent} />}
           {shown === 'browser' && <BrowserView connected={connected} />}

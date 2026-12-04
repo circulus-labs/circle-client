@@ -18,6 +18,10 @@ import type {
   CustomProvider,
   DeviceInfo,
   Feature,
+  FeedItem,
+  FeedPatch,
+  FeedsResponse,
+  FeedState,
   InfoResponse,
   ModelInfo,
   ModelSettings,
@@ -31,6 +35,7 @@ import type {
   ReasoningEffort,
   Reminder,
   ReminderInput,
+  ReminderRepeat,
   CredentialAnswer,
   CredentialAnswerResponse,
   CredentialCard,
@@ -60,6 +65,10 @@ export type {
   CustomProvider,
   DeviceInfo,
   Feature,
+  FeedItem,
+  FeedPatch,
+  FeedsResponse,
+  FeedState,
   InfoResponse,
   ModelInfo,
   ModelSettings,
@@ -73,6 +82,7 @@ export type {
   ReasoningEffort,
   Reminder,
   ReminderInput,
+  ReminderRepeat,
   CredentialAnswer,
   CredentialAnswerResponse,
   CredentialCard,
@@ -98,6 +108,8 @@ export interface AppState {
   reminders: Reminder[]
   /** The agent's paper library (the 文献 panel). */
   papers: PapersResponse
+  /** The 动态 feed (the items loaded so far and the agent's work on it). */
+  feeds: FeedsResponse
 }
 
 export interface Toast {
@@ -158,6 +170,13 @@ export interface CircleBridge {
   createReminder(input: ReminderInput): Promise<Reminder>
   updateReminder(id: string, patch: ReminderInput): Promise<Reminder>
   deleteReminder(id: string): Promise<void>
+  /** 立即开始: the agent runs a task now (feature "tasks"). */
+  runReminder(id: string): Promise<Reminder>
+  /** 动态 (feature "feeds"). */
+  refreshFeeds(): Promise<void>
+  loadMoreFeeds(): Promise<void>
+  patchFeedItem(id: string, patch: FeedPatch): Promise<FeedItem | undefined>
+  feedImage(id: string): Promise<{ data: ArrayBuffer; mimeType: string }>
   settings(): Promise<SettingsResponse>
   updateSettings(patch: SettingsPatch): Promise<SettingsResponse>
   setCredential(name: string, value: string): Promise<CredentialStatus>
@@ -214,6 +233,7 @@ export interface CircleBridge {
   /** Model settings changed on the server (another device, a config import, a rollback). */
   onSettings(callback: (settings: ModelSettings & { lastError?: string }) => void): Unsubscribe
   onPapers(callback: (papers: PapersResponse) => void): Unsubscribe
+  onFeeds(callback: (feeds: FeedsResponse) => void): Unsubscribe
 }
 
 /** Set once at startup by installBridge(), before the UI renders. */

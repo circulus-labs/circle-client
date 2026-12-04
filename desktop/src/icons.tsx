@@ -181,11 +181,26 @@ export const PanelIcons = {
       <path d="m8 12.2 2.7 2.7L16 9.4" />
     </svg>
   ),
+  tasks: (
+    <svg viewBox="0 0 24 24" className="stroke-icon" aria-hidden="true">
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7.5V12l3 2" />
+      <path d="M17.5 3.5 20.5 6.5" />
+    </svg>
+  ),
   papers: (
     <svg viewBox="0 0 24 24" className="stroke-icon" aria-hidden="true">
       <path d="M5 4.5h9.5L19 9v10.5H5z" />
       <path d="M14.5 4.5V9H19" />
       <path d="M8.5 13h7M8.5 16.5h4.5" />
+    </svg>
+  ),
+  feeds: (
+    <svg viewBox="0 0 24 24" className="stroke-icon" aria-hidden="true">
+      <rect x="3.5" y="3.5" width="7.5" height="10" rx="2" />
+      <rect x="13" y="3.5" width="7.5" height="6" rx="2" />
+      <rect x="3.5" y="15.5" width="7.5" height="5" rx="2" />
+      <rect x="13" y="11.5" width="7.5" height="9" rx="2" />
     </svg>
   ),
   browser: (
@@ -256,5 +271,51 @@ export const EyeIcon = ({ off = false }: { off?: boolean }) => (
     <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
     <circle cx="12" cy="12" r="3" />
     {off && <path d="M4 4l16 16" />}
+  </svg>
+)
+
+export const HeartIcon = ({ filled = false }: { filled?: boolean }) => (
+  <svg viewBox="0 0 24 24" className="stroke-icon" width="16" height="16" aria-hidden="true">
+    <path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10Z" fill={filled ? 'currentColor' : 'none'} />
+  </svg>
+)
+
+export const RefreshIcon = () => (
+  <svg viewBox="0 0 24 24" className="stroke-icon" width="16" height="16" aria-hidden="true">
+    <path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4" />
+  </svg>
+)
+
+export const DiscussIcon = () => (
+  <svg viewBox="0 0 24 24" className="stroke-icon" width="16" height="16" aria-hidden="true">
+    <path d="M12 4.5c4.4 0 8 2.9 8 6.5s-3.6 6.5-8 6.5c-.9 0-1.7-.1-2.5-.3L5 19l.9-3.2C4.7 14.6 4 12.9 4 11c0-3.6 3.6-6.5 8-6.5Z" />
+  </svg>
+)
+
+export const HideIcon = () => (
+  <svg viewBox="0 0 24 24" className="stroke-icon" width="16" height="16" aria-hidden="true">
+    <path d="M4 12s3-5.5 8-5.5S20 12 20 12s-3 5.5-8 5.5S4 12 4 12Z" />
+    <circle cx="12" cy="12" r="2.3" />
+    <path d="m5 19 14-14" />
+  </svg>
+)
+
+export const PlayIcon = () => (
+  <svg viewBox="0 0 24 24" className="stroke-icon" width="14" height="14" aria-hidden="true">
+    <path d="M8 5.5v13l10.5-6.5z" />
+  </svg>
+)
+
+export const RepeatIcon = () => (
+  <svg viewBox="0 0 24 24" className="stroke-icon" width="14" height="14" aria-hidden="true">
+    <path d="M4.5 11V9.5a3 3 0 0 1 3-3h11M15.5 3.5l3 3-3 3M19.5 13v1.5a3 3 0 0 1-3 3h-11M8.5 20.5l-3-3 3-3" />
+  </svg>
+)
+
+/** Four-point spark: something the agent does by itself (a scheduled task, a subagent). */
+export const SparkIcon = () => (
+  <svg viewBox="0 0 24 24" className="stroke-icon" width="14" height="14" aria-hidden="true">
+    <path d="M12 3.5c.6 4.3 2.2 5.9 6.5 6.5-4.3.6-5.9 2.2-6.5 6.5-.6-4.3-2.2-5.9-6.5-6.5 4.3-.6 5.9-2.2 6.5-6.5Z" />
+    <path d="M18.5 15.5c.3 1.7.8 2.2 2.5 2.5-1.7.3-2.2.8-2.5 2.5-.3-1.7-.8-2.2-2.5-2.5 1.7-.3 2.2-.8 2.5-2.5Z" />
   </svg>
 )

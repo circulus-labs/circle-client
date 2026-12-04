@@ -418,3 +418,126 @@ test('papers: the library the agent mirrors shows up, follows changes, opens PDF
     await gw.stop()
   }
 })
+
+test('动态: items the agent posts show up, follow changes, like / hide / refresh / pictures, and are cached', async () => {
+  const gw = await startGateway()
+  const agent = (method, path, body, type = 'application/json') =>
+    fetch(`${gw.agentHttp}${path}`, {
+      method,
+      headers: { authorization: 'Bearer test-agent-credential', 'content-type': type },
+      body: type === 'application/json' ? JSON.stringify(body) : body,
+    }).then(r => r.json())
+  const platform = memoryPlatform()
+  const mac = new CircleClient(platform)
+  try {
+    await mac.start()
+    await mac.pair(gw.http, gw.store.createSetupCode(60_000), 'mac')
+    await until(() => mac.features().includes('feeds'))
+    assert.deepEqual(mac.feeds(), { items: [], more: false, state: { refreshing: false } })
+
+    const posted = await agent('POST', '/v1/agent/feeds', {
+      items: [
+        { title: 'Transformer 预测比特币', summary: '新论文。', url: 'https://news.example/a', topic: '加密货币预测', reason: '和你的作业相关' },
+        { kind: 'note', title: 'SC6117 12 月 9 日截止', summary: '还有五天。' },
+      ],
+    })
+    await until(() => mac.feeds().items.length === 2)
+    const [news, note] = posted.items
+    assert.deepEqual(mac.feeds().items.map(i => i.id), [news.id, note.id])
+
+    // A picture, fetched once.
+    const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 4, 0, 0, 0, 3]), Buffer.alloc(8)])
+    await agent('PUT', `/v1/agent/feeds/${news.id}/image`, png, 'application/octet-stream')
+    await until(() => mac.feeds().items[0].image?.width === 4)
+    const image = await mac.feedImage(news.id)
+    assert.equal(image.mimeType, 'image/png')
+    assert.deepEqual(Buffer.from(image.data), png)
+    assert.equal(mac.feedImage(news.id), mac.feedImage(news.id))
+
+    // Like shows at once; hide takes it off the list.
+    const liking = mac.patchFeedItem(news.id, { liked: true })
+    assert.equal(mac.feeds().items[0].liked, true)
+    await liking
+    await mac.patchFeedItem(note.id, { hidden: true })
+    assert.deepEqual(mac.feeds().items.map(i => i.id), [news.id])
+    await assert.rejects(mac.patchFeedItem('feed_nope', { liked: true }))
+    assert.deepEqual(mac.feeds().items.map(i => i.id), [news.id], 'a refused change is rolled back')
+
+    // Refresh: the request is the server's state, and the agent's report follows.
+    await mac.refreshFeeds()
+    assert.ok(mac.feeds().state.refreshRequestedAt)
+    await agent('PUT', '/v1/agent/feeds/state', { refreshing: true })
+    await until(() => mac.feeds().state.refreshing)
+    await agent('PUT', '/v1/agent/feeds/state', { refreshing: false, lastRefreshAt: Date.now(), lastError: { code: 'no_profile', message: '还不知道你关注什么' } })
+    await until(() => mac.feeds().state.lastError?.code === 'no_profile')
+
+    // Back from the cache on the next start, never as refreshing.
+    await agent('PUT', '/v1/agent/feeds/state', { refreshing: true })
+    await until(() => mac.feeds().state.refreshing)
+    mac.stop()
+    const again = new CircleClient(memoryPlatform(platform.shared))
+    let cached
+    again.on('feeds', f => (cached ??= f))
+    await again.start()
+    assert.deepEqual(cached.items.map(i => [i.id, i.liked]), [[news.id, true]])
+    assert.equal(cached.state.refreshing, false)
+    again.stop()
+  } finally {
+    mac.stop()
+    await gw.stop()
+  }
+})
+
+test('tasks: run now, repeats patched locally, and the background subagent in the timeline', async () => {
+  const gw = await startGateway()
+  const agent = await fakeAgent(gw)
+  const mac = new CircleClient(memoryPlatform())
+  const w = watch(mac)
+  try {
+    await mac.start()
+    await mac.pair(gw.http, gw.store.createSetupCode(60_000), 'mac')
+    await w.phase(idle)
+    await until(() => mac.features().includes('tasks'))
+
+    const task = await mac.createReminder({ title: '天气', task: '查明天新加坡的天气', dueAt: Date.now() + 86_400_000, repeat: 'daily' })
+    assert.equal(task.repeat, 'daily')
+    // Moving to a day drops the repeat at once, as the server will.
+    const moving = mac.updateReminder(task.id, { dueDate: '2026-12-24' })
+    assert.equal(mac.reminders().find(r => r.id === task.id).repeat, undefined)
+    await moving
+    await mac.updateReminder(task.id, { dueAt: Date.now() + 86_400_000, repeat: 'weekly', task: null })
+    assert.deepEqual([mac.reminders().find(r => r.id === task.id).repeat, mac.reminders().find(r => r.id === task.id).task], ['weekly', undefined])
+    await mac.updateReminder(task.id, { task: '查明天新加坡的天气', repeat: null })
+
+    // 立即开始: the task runs now; the subagent shows as one item, running then done.
+    const ran = await mac.runReminder(task.id)
+    assert.equal(ran.completed, true)
+    const running = await w.item(i => i.kind === 'subagent')
+    assert.equal(running.description, 'Look up the weather')
+    const done = await w.item(i => i.kind === 'subagent' && i.status === 'completed')
+    assert.equal(done.summary, 'Sunny, 31°C.')
+    assert.ok(done.endedAt >= done.time)
+    assert.equal(mac.items().filter(i => i.kind === 'subagent').length, 1)
+    await w.item(i => i.kind === 'assistant' && /forecast/.test(i.text))
+  } finally {
+    mac.stop()
+    agent.close()
+    await gw.stop()
+  }
+})
+
+test('timeline: a subagent is one item from start to finish, and survives a turn ending', () => {
+  const t = new Timeline()
+  t.apply({ seq: 1, time: 10, kind: 'subagent_started', id: 'child-1', description: 'Read the papers' })
+  t.apply({ seq: 2, time: 11, kind: 'turn_end', outcome: 'completed' })
+  assert.equal(t.get('subagent:child-1').status, 'running')
+  t.apply({ seq: 3, time: 50, kind: 'subagent_finished', id: 'child-1', outcome: 'error', summary: 'boom' })
+  assert.deepEqual(
+    (({ status, summary, endedAt, description }) => ({ status, summary, endedAt, description }))(t.get('subagent:child-1')),
+    { status: 'error', summary: 'boom', endedAt: 50, description: 'Read the papers' },
+  )
+  // A finish without its start (it began before the cached history) still shows.
+  t.apply({ seq: 4, time: 60, kind: 'subagent_finished', id: 'child-2', description: 'Look up flights', outcome: 'completed' })
+  assert.equal(t.get('subagent:child-2').description, 'Look up flights')
+  assert.equal(t.list().filter(i => i.kind === 'subagent').length, 2)
+})

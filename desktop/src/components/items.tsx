@@ -5,7 +5,7 @@ import type { Attachment, Binding, CardResponse, TimelineItem } from '../bridge'
 import { SentAttachments } from '../attachments'
 import { argsText, dueLabel, EMAIL_TOOLS, emailFields, markdown, noticeText, parseArgs, timeOf, toolLabel, toolSummary, type Args } from '../format'
 import { CredentialDialog } from '../credentials'
-import { ClockIcon, VaultIcon } from '../icons'
+import { ClockIcon, SparkIcon, VaultIcon } from '../icons'
 import type { PanelId } from '../panels'
 import { imeEnter } from '../ime'
 
@@ -18,7 +18,7 @@ export interface ItemContext {
   connected: boolean
   onAnswer: Answer
   onView: (attachment: Attachment) => void
-  /** Opens a sidebar panel, e.g. 日程 from a reminder that came due. */
+  /** Opens a sidebar panel, e.g. 目标 from a to-do that came due. */
   onOpenPanel: (id: PanelId) => void
 }
 
@@ -31,21 +31,25 @@ export function TimelineRow({ item, ctx }: { item: TimelineItem; ctx: ItemContex
       return <AssistantMessage item={item} title={title} />
     case 'tool':
       // The card right after it is the visible form of these calls.
-      return item.name === 'ask_user_question' || item.name === 'secrets_request' ? null : <ToolCall item={item} title={title} />
+      // A subagent's own row (below) shows its work better than the call that started it.
+      return HIDDEN_TOOLS.has(item.name) ? null : <ToolCall item={item} title={title} />
     case 'card':
       if (item.card.kind === 'approval') return <ApprovalCard item={item} ctx={ctx} title={title} />
       if (item.card.kind === 'credential') return <CredentialCard item={item} ctx={ctx} title={title} />
       return <QuestionCard item={item} ctx={ctx} title={title} />
     case 'reminder':
       return (
-        <button type="button" className="row reminder-due" title={`${title} · 在日程里查看`} onClick={() => ctx.onOpenPanel('reminders')}>
-          <ClockIcon />
+        <button type="button" className="row reminder-due" data-task={item.reminder.task ? true : undefined} title={`${title} · 在${item.reminder.task ? '定时任务' : '目标'}里查看`} onClick={() => ctx.onOpenPanel(item.reminder.task ? 'tasks' : 'reminders')}>
+          {item.reminder.task ? <SparkIcon /> : <ClockIcon />}
           <span>
-            提醒到点：<strong>{item.reminder.title}</strong>
+            {item.reminder.task ? '定时任务开始：' : '提醒到点：'}
+            <strong>{item.reminder.title}</strong>
             {item.reminder.dueAt !== undefined && <span className="muted"> · {dueLabel(item.reminder)}</span>}
           </span>
         </button>
       )
+    case 'subagent':
+      return <Subagent item={item} title={title} />
     case 'notice':
       return (
         <div className={`row notice ${item.level === 'info' ? '' : item.level === 'error' ? 'error' : 'warn'}`} title={title}>
@@ -55,6 +59,35 @@ export function TimelineRow({ item, ctx }: { item: TimelineItem; ctx: ItemContex
     default:
       return null
   }
+}
+
+const HIDDEN_TOOLS = new Set(['ask_user_question', 'secrets_request', 'subagent', 'subagent_fork'])
+
+const SUBAGENT_STATUS: Record<Item<'subagent'>['status'], string> = {
+  running: '后台进行中…',
+  completed: '已完成',
+  error: '出错了',
+  aborted: '已中止',
+  other: '已结束',
+}
+
+/** Work the agent sent to the background: the conversation goes on while it runs, and the agent reports when it ends. */
+function Subagent({ item, title }: { item: Item<'subagent'>; title: string }) {
+  const [open, setOpen] = useState(false)
+  const minutes = item.endedAt ? Math.round((item.endedAt - item.time) / 60_000) : 0
+  return (
+    <div className="row subagent" data-status={item.status} title={title}>
+      <button type="button" className="subagent-head" aria-expanded={item.summary ? open : undefined} disabled={!item.summary} onClick={() => setOpen(o => !o)}>
+        <SparkIcon />
+        <span className="subagent-desc">{item.description ?? '后台任务'}</span>
+        <span className="subagent-status">
+          {SUBAGENT_STATUS[item.status]}
+          {item.endedAt && minutes > 0 ? ` · ${minutes} 分钟` : ''}
+        </span>
+      </button>
+      {open && item.summary && <div className="subagent-summary">{item.summary}</div>}
+    </div>
+  )
 }
 
 function UserMessage({ item, ctx, title }: { item: Item<'user'>; ctx: ItemContext; title: string }) {
