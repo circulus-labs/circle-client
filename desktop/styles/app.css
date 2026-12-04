@@ -2733,6 +2733,13 @@ dialog.feed-detail::backdrop {
   height: 32px;
   font-size: 15px;
 }
+.feed-detail-close {
+  border-radius: 50%;
+}
+.feed-detail-close:focus:not(:focus-visible),
+dialog.feed-detail:focus {
+  outline: none;
+}
 .feed-detail-close svg {
   fill: none;
   stroke: currentColor;

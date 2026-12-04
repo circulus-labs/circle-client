@@ -45,22 +45,22 @@ function stateLine(state: FeedState, now: number): { text: string; busy: boolean
   return { text: '', busy: false }
 }
 
-/** Covers for items without a picture: the title set in large type on a soft color, by topic. */
+/**
+ * Covers for items without a picture: the title set in large type on a soft,
+ * low-saturation wash (pink, green, blue, purple, yellow, peach), picked by topic
+ * for news and by title for Circle's own notes, so neighbours differ.
+ */
 const COVERS: Array<{ bg: string; ink: string }> = [
-  { bg: '#fde4e7', ink: '#8f1d45' },
-  { bg: '#e2f0fb', ink: '#11507a' },
-  { bg: '#fdf1cf', ink: '#80470d' },
-  { bg: '#ddf3e4', ink: '#17603a' },
-  { bg: '#ebe7fb', ink: '#4d2d93' },
-  { bg: '#fde8d8', ink: '#8d3414' },
-  { bg: '#e9eef3', ink: '#25303d' },
+  { bg: 'linear-gradient(155deg, #fdeef0 0%, #f8d9e0 100%)', ink: '#8a2846' },
+  { bg: 'linear-gradient(155deg, #edf6ee 0%, #d5ebdb 100%)', ink: '#24603d' },
+  { bg: 'linear-gradient(155deg, #ecf3fb 0%, #d6e5f5 100%)', ink: '#1f4f7a' },
+  { bg: 'linear-gradient(155deg, #f1eefb 0%, #e0d9f4 100%)', ink: '#4f3a8c' },
+  { bg: 'linear-gradient(155deg, #fdf7e4 0%, #f7eac2 100%)', ink: '#7a5410' },
+  { bg: 'linear-gradient(155deg, #fdf1ea 0%, #f7dccd 100%)', ink: '#8a3f1f' },
 ]
-/** Circle's own notes (its guide, task results) are dark, apart from the news. */
-const NOTE_COVER = { bg: '#1d1d1f', ink: '#f5f5f7' }
 
 function coverOf(item: FeedItem): { bg: string; ink: string } {
-  if (item.kind === 'note') return NOTE_COVER
-  const key = item.topic ?? item.source ?? item.title
+  const key = item.kind === 'note' ? item.title : (item.topic ?? item.source ?? item.title)
   let hash = 0
   for (const ch of key) hash = (hash * 31 + ch.codePointAt(0)!) >>> 0
   return COVERS[hash % COVERS.length]!
@@ -301,12 +301,17 @@ function FeedDetail({ item, onClose, onLike, onHide, onDiscuss }: { item: FeedIt
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const el = dialog.current
-    if (el && !el.open) el.showModal()
+    if (el && !el.open) {
+      el.showModal()
+      // showModal focuses the first button, the close X, and draws a ring on it; start on the dialog itself.
+      el.focus()
+    }
   }, [])
   const source = item.source ?? hostOf(item.url)
   return (
     <dialog
       ref={dialog}
+      tabIndex={-1}
       className="feed-detail"
       onClose={onClose}
       onClick={event => {
