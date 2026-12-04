@@ -80,7 +80,7 @@ export function Browser() {
           {!info.chrome.connected && (
             <p className="muted small vault-note">
               {api.chromeLink
-                ? '在 Chrome 里装上 Circle 扩展（开发版：打开 chrome://extensions，打开「开发者模式」，点「加载已解压的扩展程序」，选 circle-client/chrome-extension 文件夹）。扩展会在一分钟内自动连上，也可以点工具栏上的 Circle 图标立即连接。'
+                ? '在 Chrome 里装上 Circle 扩展（开发版：打开 chrome://extensions，打开「开发者模式」，点「加载已解压的扩展程序」，选 circle-chrome 仓库的文件夹）。扩展会在一分钟内自动连上，也可以点工具栏上的 Circle 图标立即连接。'
                 : '需要在装了 Circle 扩展的那台 Mac 上打开 Circle App，并在那里的 设置 → 浏览器 里选「我的 Chrome」。'}
             </p>
           )}
