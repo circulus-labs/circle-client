@@ -32,6 +32,8 @@ import type {
   SecretInfo,
   SecretInput,
   SecretsResponse,
+  BrowserProvider,
+  BrowserProviderInfo,
   SettingsPatch,
   SettingsResponse,
   ToolPolicy,
@@ -231,6 +233,15 @@ export class GatewayApi {
 
   async deleteSecret(id: string): Promise<void> {
     await this.request('DELETE', `/v1/secrets/${encodeURIComponent(id)}`)
+  }
+
+  /** GET /v1/browser/provider (feature "browser-link"): the agent's own browser, or the user's Chrome. */
+  browserProvider(): Promise<BrowserProviderInfo> {
+    return this.request('GET', '/v1/browser/provider')
+  }
+
+  setBrowserProvider(provider: BrowserProvider): Promise<BrowserProviderInfo> {
+    return this.request('PUT', '/v1/browser/provider', { provider })
   }
 
   settings(): Promise<SettingsResponse> {

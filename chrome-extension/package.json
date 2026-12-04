@@ -1,0 +1,11 @@
+{
+  "name": "@circle/chrome-extension",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Circle's Chrome extension: lets the Circle agent use the user's own Chrome, in a window of its own (see circle-docs/chrome-extension.md). Load this folder unpacked in chrome://extensions.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"test/*.test.js\""
+  }
+}

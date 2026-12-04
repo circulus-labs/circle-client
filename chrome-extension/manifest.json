@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "Circle",
+  "version": "0.1.0",
+  "description": "让 Circle 在你的 Chrome 里一个单独的窗口中打开网页、查看和操作（需要 Circle 桌面 App）。",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAt7Xu7vV5ZY6ZlQpgmixX+IfU2D3b7v0wrs1pynMESLlQ0VBOp7RBYYOVK+nCV658tfuZCTXuXmXlVR0MrXudlDtWdGH1qBK01hwOM2JNUEm4W+384BA0zGivePXE4C5WuACgOD59zwcfY8Q7s6XrrFvyXCbK3PcCKKACIwiq+1ObauuASznfTR414cZGcP9GKmvLAaTD91BZZVILEdCas4itBPc5uZ+WOSkQzsiXtVWAySK89MuxHwpsuF4KqmIz2re9UevOc0xzyMhVVV4KdpAVVnVup9VGFut+Cx+xYjhj8bCbmMS29Zl2b07RPmXKHpMYekGX/PCRbbLTl0APvwIDAQAB",
+  "minimum_chrome_version": "125",
+  "background": { "service_worker": "src/background.js", "type": "module" },
+  "permissions": ["debugger", "nativeMessaging", "tabs", "tabGroups", "alarms", "storage"],
+  "action": { "default_title": "Circle", "default_popup": "src/popup.html" }
+}

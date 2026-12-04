@@ -4,18 +4,20 @@ import { useEffect, useRef, useState } from 'react'
 import { api, ask, type Account, type Binding, type Feature } from '../bridge'
 import { CloseIcon, BackIcon, ChevronIcon, NavIcons } from '../icons'
 import { Connectors, type ConnectorsHead } from './Connectors'
+import { Browser } from './Browser'
 import { Models } from './Models'
 import { Plugins } from './Plugins'
 import { Devices, General, Permissions } from './panes'
 import { Secrets, type PaneHead } from './Secrets'
 
-type Pane = 'general' | 'models' | 'connectors' | 'plugins' | 'secrets' | 'permissions' | 'devices'
+type Pane = 'general' | 'models' | 'connectors' | 'plugins' | 'secrets' | 'browser' | 'permissions' | 'devices'
 const PANES: Array<{ id: Pane; title: string; feature?: Feature }> = [
   { id: 'general', title: '通用' },
   { id: 'models', title: '模型' },
   { id: 'connectors', title: '连接器' },
   { id: 'plugins', title: '插件' },
   { id: 'secrets', title: '密钥', feature: 'secrets' },
+  { id: 'browser', title: '浏览器', feature: 'browser-link' },
   { id: 'permissions', title: '权限' },
   { id: 'devices', title: '设备' },
 ]
@@ -131,6 +133,7 @@ export function Settings({
         <Connectors active={open && pane === 'connectors'} onHead={setHead} />
         <Plugins active={open && pane === 'plugins'} onHead={setPluginHead} />
         {open && pane === 'secrets' && <Secrets onHead={setSecretsHead} />}
+        {open && pane === 'browser' && <Browser />}
         {open && pane === 'permissions' && <Permissions />}
         {open && pane === 'devices' && <Devices />}
       </div>

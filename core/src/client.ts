@@ -38,6 +38,8 @@ import {
   type CredentialAnswerResponse,
   type SecretInfo,
   type SecretInput,
+  type BrowserProvider,
+  type BrowserProviderInfo,
   type ModelSettings,
   type ModelsResponse,
   type PaperDocument,
@@ -312,6 +314,25 @@ export class CircleClient extends Emitter<ClientEvents> {
     if (!binding || !this.token) throw new Error('not set up')
     const url = `${binding.baseUrl.replace(/^http/, 'ws')}/v1/browser`
     return this.transport ? this.transport.openSocket(url) : this.platform.openSocket(url, this.token)
+  }
+
+  /**
+   * The user's Chrome, linked through Circle's extension and this app (feature "browser-link"):
+   * a socket of BrowserLinkFrame JSON frames, hello first.
+   */
+  openBrowserLink(): WebSocket {
+    const binding = this.config.binding
+    if (!binding || !this.token) throw new Error('not set up')
+    const url = `${binding.baseUrl.replace(/^http/, 'ws')}/v1/browser/link`
+    return this.transport ? this.transport.openSocket(url) : this.platform.openSocket(url, this.token)
+  }
+
+  browserProvider(): Promise<BrowserProviderInfo> {
+    return this.api().browserProvider()
+  }
+
+  setBrowserProvider(provider: BrowserProvider): Promise<BrowserProviderInfo> {
+    return this.api().setBrowserProvider(provider)
   }
 
   /** A paper's PDF bytes, for the reader. */

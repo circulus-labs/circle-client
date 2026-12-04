@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>Circle</title>
+    <style>
+      body { font: 13px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; margin: 0; padding: 14px 16px; width: 260px; color: #1f1f1f; background: #fff; }
+      h1 { font-size: 14px; margin: 0 0 8px; }
+      p { margin: 0 0 10px; line-height: 1.5; }
+      .muted { color: #6b6b6b; }
+      button { font: inherit; padding: 5px 12px; border-radius: 6px; border: 1px solid #c8c8c8; background: #f6f6f6; cursor: pointer; }
+      @media (prefers-color-scheme: dark) {
+        body { color: #eee; background: #262626; }
+        .muted { color: #a0a0a0; }
+        button { color: #eee; background: #333; border-color: #555; }
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Circle</h1>
+    <p id="state">…</p>
+    <p class="muted" id="detail"></p>
+    <button id="toggle" hidden></button>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>
