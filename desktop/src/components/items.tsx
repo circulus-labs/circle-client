@@ -7,6 +7,7 @@ import { argsText, dueLabel, EMAIL_TOOLS, emailFields, markdown, noticeText, par
 import { CredentialDialog } from '../credentials'
 import { ClockIcon, VaultIcon } from '../icons'
 import type { PanelId } from '../panels'
+import { imeEnter } from '../ime'
 
 type Item<K extends TimelineItem['kind']> = Extract<TimelineItem, { kind: K }>
 type CardItem = Item<'card'>
@@ -184,7 +185,7 @@ function QuestionCard({ item, ctx, title }: { item: CardItem; ctx: ItemContext; 
                   value={customs[index]}
                   onChange={event => setCustoms(customs.map((c, i) => (i === index ? event.target.value : c)))}
                   onKeyDown={event => {
-                    if (event.key === 'Enter' && !event.nativeEvent.isComposing && ready()) send()
+                    if (event.key === 'Enter' && !imeEnter(event.nativeEvent) && ready()) send()
                   }}
                 />
               ) : (

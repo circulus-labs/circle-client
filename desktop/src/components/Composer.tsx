@@ -6,6 +6,7 @@ import { FileIcon, FileLabel, forgetImage, IMAGE_TYPES, MAX_FILES, rememberImage
 import { formatSize } from '../format'
 import { ArrowUpIcon, PlusIcon, SmallCloseIcon, StopIcon, UploadIcon } from '../icons'
 import { useToast } from '../toasts'
+import { imeEnter } from '../ime'
 
 interface Draft {
   key: number
@@ -161,7 +162,7 @@ export function Composer({ running, canDrop, onStop }: { running: boolean; canDr
   }, [addFiles])
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+    if (event.key === 'Enter' && !event.shiftKey && !imeEnter(event.nativeEvent)) {
       event.preventDefault()
       void submit()
     }
