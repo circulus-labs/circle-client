@@ -21,6 +21,7 @@ use tauri::{AppHandle, Manager, Runtime};
 mod chrome;
 #[cfg(debug_assertions)]
 mod debug;
+mod oauth;
 
 const DEFAULT_ADDRESS: &str = "http://127.0.0.1:8080";
 const DEFAULT_CLOUD_URL: &str = "https://circulus.top";
@@ -512,6 +513,7 @@ pub fn run() {
         Ok(())
     });
     builder
+        .manage(oauth::OAuthState::default())
         .invoke_handler(tauri::generate_handler![
             app_info,
             bootstrap_local_agent,
@@ -536,6 +538,9 @@ pub fn run() {
             chrome::chrome_link_close,
             #[cfg(target_os = "macos")]
             chrome::chrome_link_status,
+            oauth::oauth_listen,
+            oauth::oauth_wait,
+            oauth::oauth_reply,
             #[cfg(debug_assertions)]
             debug::debug_report,
         ])

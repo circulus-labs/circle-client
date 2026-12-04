@@ -215,6 +215,14 @@ export async function createShell(): Promise<CircleBridge> {
           cancel: () => cancel(),
         }
       : undefined,
+    // Desktop only: a phone app is suspended while the browser is in front, so nothing would answer.
+    oauthLoopback: mobile
+      ? undefined
+      : {
+          listen: () => invoke<number>('oauth_listen'),
+          wait: port => invoke<string>('oauth_wait', { port }),
+          reply: (port, ok, message) => invoke('oauth_reply', { port, ok, message }),
+        },
   })
 }
 

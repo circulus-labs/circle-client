@@ -522,8 +522,17 @@ export class CircleClient extends Emitter<ClientEvents> {
     return this.api().connectors()
   }
 
-  connectConnector(id: string): Promise<ConnectResponse> {
-    return this.api().connect(id)
+  /** With `redirectUri`, the device catches the provider's redirect and passes it to finishConnect(). */
+  connectConnector(id: string, redirectUri?: string): Promise<ConnectResponse> {
+    return this.api().connect(id, redirectUri)
+  }
+
+  /**
+   * True when the server is reached only through the end-to-end relay: a browser cannot reach it,
+   * so OAuth redirects have to come back to the device.
+   */
+  get endToEnd(): boolean {
+    return Boolean(this.config.binding?.e2e)
   }
 
   setToolPolicy(id: string, tool: string, policy: ToolPolicy): Promise<ConnectorInfo> {
