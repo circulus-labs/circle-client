@@ -475,10 +475,14 @@ pub fn run() {
     let builder = builder.setup(|app| {
         #[cfg(debug_assertions)]
         debug::start(app.handle().clone());
-        // A local agent that was started here before starts with the app.
-        if let (Some(runtime_dir), Ok(state_dir)) = (find_agent_runtime(app.handle()), circle_state_dir()) {
+        // A local agent that was started here before starts with the app. Through ensure_local_agent,
+        // so the page's own start_local_agent waits for this runner instead of starting a second one.
+        if let (Some(_), Ok(state_dir)) = (find_agent_runtime(app.handle()), circle_state_dir()) {
             if state_dir.join("home").join("e2e").join("identity.key").is_file() {
-                let _ = spawn_agent_runner(&runtime_dir, &state_dir);
+                let handle = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    let _ = ensure_local_agent(&handle).await;
+                });
             }
         }
         Ok(())
