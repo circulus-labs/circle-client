@@ -11,6 +11,8 @@ import type {
   ConnectionStatus,
   ConnectorInfo,
   ConnectorTool,
+  ConnectorFinished,
+  OAuthClientFile,
   PluginInfo,
   PluginKey,
   ConnectResponse,
@@ -161,6 +163,9 @@ export interface CircleBridge {
   connectors(): Promise<ConnectorInfo[]>
   connect(id: string): Promise<ConnectResponse>
   disconnect(id: string): Promise<void>
+  importOAuthClient(id: string, file: OAuthClientFile): Promise<ConnectorInfo>
+  removeOAuthClient(id: string): Promise<ConnectorInfo>
+  finishConnect(id: string, url: string): Promise<ConnectorFinished>
   setToolPolicy(id: string, tool: string, policy: ToolPolicy): Promise<ConnectorInfo>
   plugins(): Promise<PluginInfo[]>
   setPluginEnabled(id: string, enabled: boolean): Promise<PluginInfo>

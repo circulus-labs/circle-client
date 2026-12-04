@@ -960,9 +960,9 @@ button.icon.more svg {
 }
 .pending-hint {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
   margin-top: 18px;
   padding: 12px 16px;
   border-radius: 20px;
@@ -1040,6 +1040,97 @@ button.conn-name:focus-visible {
 }
 .conn-notice button {
   flex: none;
+}
+.pending-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pending-hint > .link {
+  align-self: flex-start;
+  padding: 0;
+  font-size: 12px;
+}
+.pending-paste {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pending-paste-row {
+  display: flex;
+  gap: 8px;
+}
+.pending-paste-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+}
+.oauth-setup {
+  margin-top: 18px;
+}
+.oauth-lead {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.oauth-steps {
+  margin: 0;
+  padding: 6px 18px 6px 40px;
+  border-radius: 20px;
+  background: var(--surface-2);
+}
+.oauth-steps > li {
+  padding: 12px 0;
+  font-size: 13px;
+}
+.oauth-steps > li + li {
+  border-top: 1px solid var(--border);
+}
+.oauth-steps .step-title {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.oauth-steps .step-desc {
+  line-height: 1.6;
+  color: var(--muted);
+}
+.oauth-drop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 6px;
+  padding: 14px 16px;
+  border: 1.5px dashed var(--border);
+  border-radius: 16px;
+  color: var(--muted);
+}
+.oauth-drop.dragging {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.oauth-client-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 10px 16px;
+  border-radius: 16px;
+  background: var(--surface-2);
+  font-size: 13px;
+}
+.oauth-client-actions {
+  display: flex;
+  gap: 12px;
 }
 .perm-list {
   list-style: none;
