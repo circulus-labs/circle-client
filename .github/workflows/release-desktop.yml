@@ -7,7 +7,7 @@
 # a release, and the macOS runners are expensive.
 #
 # core links @circle/protocol and @circle/e2e from the sibling circle-gateway repo, so the job checks
-# that out next to this one. Both repos are private: the CIRCLE_GATEWAY_READ_TOKEN secret must be a
+# that out next to this one. Both repos are private: the CIRCLE_REPOS_READ_TOKEN secret (the same one circle-agent uses) must be a
 # fine-grained token with read access to circulus-labs/circle-gateway (Contents: Read-only).
 #
 # The installers are not signed with a paid certificate yet (macOS: ad-hoc signature, no
@@ -88,7 +88,7 @@ jobs:
           repository: circulus-labs/circle-gateway
           ref: main
           path: circle-gateway
-          token: ${{ secrets.CIRCLE_GATEWAY_READ_TOKEN }}
+          token: ${{ secrets.CIRCLE_REPOS_READ_TOKEN }}
 
       - name: Linux build dependencies (WebKitGTK, D-Bus for the keychain)
         if: runner.os == 'Linux'
