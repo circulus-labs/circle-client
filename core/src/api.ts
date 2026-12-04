@@ -6,6 +6,10 @@ import type {
   CredentialRequest,
   CredentialStatus,
   DeviceInfo,
+  FeedItem,
+  FeedPatch,
+  FeedsResponse,
+  FeedState,
   HistoryResponse,
   InfoResponse,
   ModelsResponse,
@@ -138,6 +142,38 @@ export class GatewayApi {
 
   async deleteReminder(id: string): Promise<void> {
     await this.request('DELETE', `/v1/reminders/${encodeURIComponent(id)}`)
+  }
+
+  /** POST /v1/reminders/:id/run (feature "tasks"): 立即开始 — the agent runs the reminder's task now. */
+  runReminder(id: string): Promise<Reminder> {
+    return this.request('POST', `/v1/reminders/${encodeURIComponent(id)}/run`)
+  }
+
+  /** GET /v1/feeds (feature "feeds"): the 动态 feed, newest first; `before` (a createdAt) pages back. */
+  feeds(before?: number, limit = 40): Promise<FeedsResponse> {
+    return this.request('GET', `/v1/feeds?limit=${limit}${before !== undefined ? `&before=${before}` : ''}`)
+  }
+
+  /** POST /v1/feeds/refresh: asks the agent for new items; answers the feed's state. */
+  refreshFeeds(): Promise<FeedState> {
+    return this.request('POST', '/v1/feeds/refresh')
+  }
+
+  /** PATCH /v1/feeds/:id: like or hide an item. */
+  patchFeedItem(id: string, patch: FeedPatch): Promise<FeedItem> {
+    return this.request('PATCH', `/v1/feeds/${encodeURIComponent(id)}`, patch)
+  }
+
+  /** GET /v1/feeds/:id/image: the item's picture. */
+  async feedImage(id: string): Promise<{ data: ArrayBuffer; mimeType: string }> {
+    let res: Response
+    try {
+      res = await this.fetchImpl(`${this.baseUrl}/v1/feeds/${encodeURIComponent(id)}/image`, { headers: this.auth(), signal: AbortSignal.timeout(60_000) })
+    } catch (error) {
+      throw new ApiError(0, `连不上服务器：${reason(error)}`)
+    }
+    if (!res.ok) throw new ApiError(res.status, `HTTP ${res.status}`)
+    return { data: await res.arrayBuffer(), mimeType: res.headers.get('content-type') ?? 'image/jpeg' }
   }
 
   /** POST /v1/e2e/pairing (home mode, feature "e2e-pairing"): a pairing code for a device that comes through the relay. */

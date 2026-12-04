@@ -1,6 +1,6 @@
 // Folds the gateway's conversation events into what a client draws: one item per message,
-// one per tool call (start and end merged), one per card (open → closed), plus notices and
-// reminders that came due.
+// one per tool call (start and end merged), one per card (open → closed), one per background
+// subagent (started → finished), plus notices and reminders that came due.
 // Serializable, so platforms can cache it and redraw instantly on the next start.
 import type { Attachment, Card, CardResponse, ConversationEvent, NoticeCode, Reminder } from '@circle/protocol'
 
@@ -40,6 +40,18 @@ export type TimelineItem =
     }
   /** A timed reminder came due (the agent's own message about it follows). */
   | { key: string; kind: 'reminder'; time: number; reminder: Reminder }
+  /** A subagent the agent sent off to work in the background; the conversation goes on meanwhile. */
+  | {
+      key: string
+      kind: 'subagent'
+      time: number
+      id: string
+      description?: string
+      status: 'running' | 'completed' | 'error' | 'aborted' | 'other'
+      /** The start of its final answer. */
+      summary?: string
+      endedAt?: number
+    }
   | {
       key: string
       kind: 'notice'
@@ -179,6 +191,21 @@ export class Timeline {
       }
       case 'reminder_due':
         return [this.push({ key: `e:${event.seq}`, kind: 'reminder', time, reminder: event.reminder })]
+      case 'subagent_started':
+        return [this.push({ key: `subagent:${event.id}`, kind: 'subagent', time, id: event.id, ...(event.description ? { description: event.description } : {}), status: 'running' })]
+      case 'subagent_finished': {
+        const existing = this.index.get(`subagent:${event.id}`)
+        const item: TimelineItem =
+          existing?.kind === 'subagent'
+            ? existing
+            : this.push({ key: `subagent:${event.id}`, kind: 'subagent', time, id: event.id, status: 'running' })
+        if (item.kind !== 'subagent') return []
+        item.status = event.outcome
+        item.endedAt = time
+        if (event.description && !item.description) item.description = event.description
+        if (event.summary) item.summary = event.summary
+        return [item]
+      }
       case 'notice':
         return [
           this.push({

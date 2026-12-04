@@ -13,6 +13,8 @@
 // start. Reminder changes are applied locally at once and rolled back if the server refuses.
 // The paper library (read-only here; the agent writes it) is fetched after `ready` and again on
 // every `papers_changed` frame, and cached too; PDFs and documents are fetched when opened.
+// The 动态 feed works the same way (`feeds_changed`); likes and hides apply locally at once, and
+// pictures are fetched when a tile shows.
 import {
   ATTACHMENTS_PER_MESSAGE,
   PROTOCOL_VERSION,
@@ -25,6 +27,9 @@ import {
   type CredentialStatus,
   type DeviceInfo,
   type Feature,
+  type FeedItem,
+  type FeedPatch,
+  type FeedsResponse,
   type InfoResponse,
   type CredentialAnswer,
   type CredentialAnswerResponse,
@@ -74,6 +79,8 @@ export interface ClientEvents extends Record<string, unknown> {
   settings: ModelSettings & { lastError?: string }
   /** The paper library changed; the whole library. */
   papers: PapersResponse
+  /** The 动态 feed changed: the items loaded so far (newest first), whether there are older ones, and the agent's work on it. */
+  feeds: FeedsResponse
 }
 
 interface OutboxEntry {
@@ -113,6 +120,12 @@ export class CircleClient extends Emitter<ClientEvents> {
   private paperLibrary: PapersResponse = { papers: [], documents: [] }
   /** A papers refetch is running / another one was asked for meanwhile. */
   private papersFetch: { again: boolean } | undefined
+  private feed: FeedsResponse = emptyFeed()
+  private feedFetch: { again: boolean } | undefined
+  /** Likes and hides sent but not yet answered: laid over pages fetched meanwhile, which may predate them. */
+  private readonly feedPatches = new Map<string, FeedPatch>()
+  /** Pictures already fetched, by item id (object URLs are the platform's business). */
+  private readonly feedImages = new Map<string, Promise<{ data: ArrayBuffer; mimeType: string }>>()
 
   /** Set for an end-to-end binding: fetch and sockets go through the encrypted channel. */
   private transport: E2ETransport | undefined
@@ -172,6 +185,100 @@ export class CircleClient extends Emitter<ClientEvents> {
 
   papers(): PapersResponse {
     return this.paperLibrary
+  }
+
+  feeds(): FeedsResponse {
+    return this.feed
+  }
+
+  // ------------------------------------------------------------------ 动态
+
+  /** Asks the agent for new items now; the state (refreshing…) arrives with the next `feeds_changed`. */
+  async refreshFeeds(): Promise<void> {
+    const state = await this.api().refreshFeeds()
+    this.setFeed({ ...this.feed, state })
+  }
+
+  /** Loads the next page of older items. */
+  async loadMoreFeeds(): Promise<void> {
+    const last = this.feed.items.at(-1)
+    if (!this.feed.more || !last) return
+    const page = await this.api().feeds(last.createdAt)
+    const known = new Set(this.feed.items.map(i => i.id))
+    this.setFeed({ items: [...this.feed.items, ...page.items.filter(i => !known.has(i.id))], more: page.more, state: page.state })
+  }
+
+  /** Likes or hides an item: shown at once, rolled back if the server refuses. */
+  async patchFeedItem(id: string, patch: FeedPatch): Promise<FeedItem | undefined> {
+    const before = this.feed.items.find(i => i.id === id)
+    this.feedPatches.set(id, { ...this.feedPatches.get(id), ...patch })
+    this.setFeed(this.feed)
+    try {
+      const updated = await this.api().patchFeedItem(id, patch)
+      this.feedPatches.delete(id)
+      this.setFeed({ ...this.feed, items: patch.hidden ? this.feed.items.filter(i => i.id !== id) : this.feed.items.map(i => (i.id === id ? updated : i)) })
+      return updated
+    } catch (error) {
+      this.feedPatches.delete(id)
+      // Put it back as it was (a hidden item returns to its place by time).
+      if (before) {
+        const items = this.feed.items.some(i => i.id === id)
+          ? this.feed.items.map(i => (i.id === id ? before : i))
+          : [...this.feed.items, before].sort((a, b) => b.createdAt - a.createdAt)
+        this.setFeed({ ...this.feed, items })
+      }
+      throw error
+    }
+  }
+
+  /** An item's picture (fetched once per run). */
+  feedImage(id: string): Promise<{ data: ArrayBuffer; mimeType: string }> {
+    let image = this.feedImages.get(id)
+    if (!image) {
+      image = this.api().feedImage(id)
+      image.catch(() => this.feedImages.delete(id))
+      this.feedImages.set(id, image)
+    }
+    return image
+  }
+
+  private setFeed(feed: FeedsResponse): void {
+    const items =
+      this.feedPatches.size === 0
+        ? feed.items
+        : feed.items
+            .filter(i => !this.feedPatches.get(i.id)?.hidden)
+            .map(i => {
+              const liked = this.feedPatches.get(i.id)?.liked
+              return liked === undefined || liked === i.liked ? i : { ...i, liked }
+            })
+    this.feed = items === feed.items ? feed : { ...feed, items }
+    this.emit('feeds', this.feed)
+    this.scheduleSave()
+  }
+
+  /** Refetches the feed's first pages (as many items as are loaded); changes arriving during a fetch cause one more. */
+  private async refreshFeed(): Promise<void> {
+    if (this.feedFetch) {
+      this.feedFetch.again = true
+      return
+    }
+    this.feedFetch = { again: false }
+    try {
+      do {
+        this.feedFetch.again = false
+        try {
+          const loaded = Math.min(Math.max(this.feed.items.length, 40), 200)
+          const page = await this.api().feeds(undefined, loaded)
+          this.setFeed(page)
+        } catch {
+          // Offline or an old server: keep the cached feed; the next `ready` tries again.
+          return
+        }
+      } while (this.feedFetch.again)
+    } finally {
+      this.feedFetch = undefined
+    }
   }
 
   /** The user's site credentials (feature "secrets"), without their values. */
@@ -447,6 +554,13 @@ export class CircleClient extends Emitter<ClientEvents> {
 
   // ------------------------------------------------------------------ reminders
 
+  /** 立即开始: the agent runs the reminder's task now (feature "tasks"); a one-off task is then done. */
+  async runReminder(id: string): Promise<Reminder> {
+    const updated = await this.api().runReminder(id)
+    this.acceptReminder(updated)
+    return updated
+  }
+
   async createReminder(input: ReminderInput): Promise<Reminder> {
     const created = await this.api().createReminder(input)
     this.acceptReminder(created)
@@ -503,6 +617,7 @@ export class CircleClient extends Emitter<ClientEvents> {
         this.scheduleSave()
       }
       if (features.includes('papers')) void this.refreshPapers()
+      if (features.includes('feeds')) void this.refreshFeed()
       if (!features.includes('reminders')) return
       const list = await api.reminders()
       this.reminderVersions.clear()
@@ -637,6 +752,9 @@ export class CircleClient extends Emitter<ClientEvents> {
         return
       case 'papers_changed':
         void this.refreshPapers()
+        return
+      case 'feeds_changed':
+        void this.refreshFeed()
         return
       case 'error':
         this.emit('toast', { level: 'error', text: errorText(message.code, message.message) })
@@ -781,9 +899,13 @@ export class CircleClient extends Emitter<ClientEvents> {
     this.reminderVersions.clear()
     this.featureList = []
     this.paperLibrary = { papers: [], documents: [] }
+    this.feed = emptyFeed()
+    this.feedImages.clear()
+    this.feedPatches.clear()
     this.emit('reminders', [])
     this.emit('features', [])
     this.emit('papers', this.paperLibrary)
+    this.emit('feeds', this.feed)
   }
 
   private async loadCache(serverId: string): Promise<void> {
@@ -795,9 +917,13 @@ export class CircleClient extends Emitter<ClientEvents> {
     this.reminderVersions.clear()
     for (const reminder of Array.isArray(cached?.reminders) ? cached.reminders : []) this.reminderMap.set(reminder.id, reminder)
     this.paperLibrary = Array.isArray(cached?.papers?.papers) && Array.isArray(cached?.papers?.documents) ? cached.papers : { papers: [], documents: [] }
+    // A cached feed is shown as it was, but never as refreshing: that state is the server's to tell.
+    this.feed = Array.isArray(cached?.feeds?.items) ? { ...cached.feeds, state: { ...cached.feeds.state, refreshing: false } } : emptyFeed()
+    this.feedImages.clear()
     this.emit('features', this.featureList)
     this.emit('reminders', this.reminders())
     this.emit('papers', this.paperLibrary)
+    this.emit('feeds', this.feed)
   }
 
   private scheduleSave(): void {
@@ -810,7 +936,14 @@ export class CircleClient extends Emitter<ClientEvents> {
     this.saveTimer = undefined
     const serverId = this.config.binding?.serverId
     if (!serverId) return
-    const entry: CacheEntry = { timeline: this.timeline.snapshot(), outbox: this.outbox, features: this.featureList, reminders: this.reminders(), papers: this.paperLibrary }
+    const entry: CacheEntry = {
+      timeline: this.timeline.snapshot(),
+      outbox: this.outbox,
+      features: this.featureList,
+      reminders: this.reminders(),
+      papers: this.paperLibrary,
+      feeds: { ...this.feed, items: this.feed.items.slice(0, 100) },
+    }
     void this.platform.cache.set(cacheKey(serverId), entry)
   }
 }
@@ -823,20 +956,28 @@ interface CacheEntry {
   features?: Feature[]
   reminders?: Reminder[]
   papers?: PapersResponse
+  feeds?: FeedsResponse
 }
+
+const emptyFeed = (): FeedsResponse => ({ items: [], more: false, state: { refreshing: false } })
 
 /** What the server will make of a patch (see the gateway's reminders.ts), to show it before it answers. */
 export function applyPatch(reminder: Reminder, patch: ReminderInput, now: number): Reminder {
   const next: Reminder = { ...reminder, updatedAt: now }
-  const set = <K extends 'notes' | 'dueDate' | 'dueAt' | 'completedAt'>(key: K, value: Reminder[K] | null | undefined) => {
+  const set = <K extends 'notes' | 'dueDate' | 'dueAt' | 'completedAt' | 'task' | 'repeat'>(key: K, value: Reminder[K] | null | undefined) => {
     if (value === null || value === undefined) delete next[key]
     else next[key] = value
   }
   if (patch.title !== undefined) next.title = patch.title
   if (patch.notes !== undefined) set('notes', patch.notes)
+  if (patch.task !== undefined) set('task', patch.task)
+  if (patch.repeat !== undefined) set('repeat', patch.repeat)
   if (patch.dueDate !== undefined) {
     set('dueDate', patch.dueDate)
-    if (patch.dueDate !== null) delete next.dueAt
+    if (patch.dueDate !== null) {
+      delete next.dueAt
+      if (patch.repeat === undefined) delete next.repeat
+    }
   }
   if (patch.dueAt !== undefined) {
     set('dueAt', patch.dueAt)

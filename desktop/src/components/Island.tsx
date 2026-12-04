@@ -73,9 +73,19 @@ export function Island({
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set())
   const card = cards.find(c => !folded.has(c.key))
   const waiting = cards.length > 0
+  // Subagents working in the background while the conversation is free.
+  const background = status.phase === 'connected' ? (status.agent.background?.length ?? 0) : 0
 
-  const mode: 'card' | 'capsule' | 'circle' = card ? 'card' : running || waiting || link === 'error' ? 'capsule' : 'circle'
-  const words = waiting ? (cards.length > 1 ? `${cards.length} 项等你处理` : CARD_TITLE[cards[0]!.card.kind]) : link === 'error' ? linkLabel : (step ?? '正在处理')
+  const mode: 'card' | 'capsule' | 'circle' = card ? 'card' : running || waiting || link === 'error' || background > 0 ? 'capsule' : 'circle'
+  const words = waiting
+    ? cards.length > 1
+      ? `${cards.length} 项等你处理`
+      : CARD_TITLE[cards[0]!.card.kind]
+    : link === 'error'
+      ? linkLabel
+      : !running && background > 0
+        ? `后台 ${background} 项任务进行中`
+        : (step ?? '正在处理')
 
   useEffect(() => onCardShown(card?.key), [card?.key, onCardShown])
   // Forget folded cards once they are answered.
@@ -134,6 +144,7 @@ export function Island({
       data-link={link}
       // Waiting for you is not working: no sweep then.
       data-running={running && !waiting}
+      data-background={(!running && !waiting && background > 0) || undefined}
       onKeyDown={event => {
         if (event.key === 'Escape' && mode === 'card') fold()
       }}
