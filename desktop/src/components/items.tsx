@@ -1,11 +1,11 @@
 // One component per timeline item kind. They only draw; answers go out through `onAnswer`.
 import { useState } from 'react'
-import type { CredentialCard as CredentialCardData, QuestionCard as QuestionCardData } from '@circle/client-core'
+import type { BrowserCard as BrowserCardData, CredentialCard as CredentialCardData, QuestionCard as QuestionCardData } from '@circle/client-core'
 import type { Attachment, Binding, CardResponse, TimelineItem } from '../bridge'
 import { SentAttachments } from '../attachments'
 import { argsText, dueLabel, EMAIL_TOOLS, emailFields, markdown, noticeText, parseArgs, timeOf, toolLabel, toolSummary, type Args } from '../format'
 import { CredentialDialog } from '../credentials'
-import { ClockIcon, MailIcon, SparkIcon, VaultIcon } from '../icons'
+import { ClockIcon, GlobeIcon, MailIcon, SparkIcon, VaultIcon } from '../icons'
 import type { PanelId } from '../panels'
 import { imeEnter } from '../ime'
 
@@ -36,6 +36,7 @@ export function TimelineRow({ item, ctx }: { item: TimelineItem; ctx: ItemContex
     case 'card':
       if (item.card.kind === 'approval') return <ApprovalCard item={item} ctx={ctx} title={title} />
       if (item.card.kind === 'credential') return <CredentialCard item={item} ctx={ctx} title={title} />
+      if (item.card.kind === 'browser') return <BrowserCard item={item} ctx={ctx} title={title} />
       return <QuestionCard item={item} ctx={ctx} title={title} />
     case 'reminder':
       return (
@@ -159,7 +160,9 @@ function CardShell({ item, title, extraClass, binding, children }: { item: CardI
           ? '已拒绝'
           : r === 'allow'
             ? '已允许'
-            : item.response?.action === 'provided'
+            : r === 'done'
+              ? '已完成'
+              : item.response?.action === 'provided'
               ? item.response.saved
                 ? '已填写并保存'
                 : '已填写（仅这次）'
@@ -304,6 +307,48 @@ function ApprovalCard({ item, ctx, title }: { item: CardItem; ctx: ItemContext; 
 }
 
 /** The agent needs a login the user has not saved: 填写 opens a dialog; the login never enters the conversation. */
+/** The agent hands its browser to the user for something only they can do (a captcha, a phone check). */
+function BrowserCard({ item, ctx, title }: { item: CardItem; ctx: ItemContext; title: string }) {
+  const card = item.card as BrowserCardData
+  let host: string | undefined
+  try {
+    host = card.url ? new URL(card.url).host : undefined
+  } catch {
+    host = undefined
+  }
+  return (
+    <div className="row" title={title}>
+      <CardShell item={item} title="需要你在浏览器里操作" extraClass="credential" binding={ctx.binding}>
+        <div className="credential-summary">
+          <span className="vault-tile">
+            <GlobeIcon />
+          </span>
+          <div className="credential-text">
+            <div className="credential-name">{card.reason}</div>
+            {host && <div className="credential-site">{host}</div>}
+          </div>
+        </div>
+        {item.status === 'open' && (
+          <>
+            <div className="approval-reason">打开浏览器，点击画面接管；做完后点「完成」或「交还给 Circle」，它会接着做。</div>
+            <div className="card-actions">
+              <button type="button" className="ghost" onClick={() => ctx.onAnswer(card.id, { action: 'cancel' })}>
+                跳过
+              </button>
+              <button type="button" className="ghost" disabled={!ctx.connected} onClick={() => ctx.onOpenPanel('browser')}>
+                打开浏览器
+              </button>
+              <button type="button" className="primary" disabled={!ctx.connected} onClick={() => ctx.onAnswer(card.id, { action: 'done' })}>
+                完成
+              </button>
+            </div>
+          </>
+        )}
+      </CardShell>
+    </div>
+  )
+}
+
 function CredentialCard({ item, ctx, title }: { item: CardItem; ctx: ItemContext; title: string }) {
   const card = item.card as CredentialCardData
   const [filling, setFilling] = useState(false)

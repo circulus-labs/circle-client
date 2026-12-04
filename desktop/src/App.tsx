@@ -199,7 +199,7 @@ export function App() {
                       <CloseIcon />
                     </button>
                   </div>
-                  <BrowserView connected={connected} />
+                  <BrowserView connected={connected} interactive={state.features.includes('browser-input')} />
                 </aside>
               )}
             </div>
@@ -208,7 +208,7 @@ export function App() {
           {shown === 'tasks' && <Tasks reminders={state.reminders} connected={connected} />}
           {shown === 'reminders' && <Reminders reminders={state.reminders} connected={connected} />}
           {shown === 'papers' && <Papers library={state.papers} connected={connected} onAsk={askAgent} />}
-          {shown === 'browser' && <BrowserView connected={connected} />}
+          {shown === 'browser' && <BrowserView connected={connected} interactive={state.features.includes('browser-input')} />}
         </div>
       </div>
       <Settings

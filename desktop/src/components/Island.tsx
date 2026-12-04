@@ -38,7 +38,7 @@ function linkOf(status: ConnectionStatus): { link: Link; label: string } {
   }
 }
 
-const CARD_TITLE = { approval: '需要你批准', credential: '需要登录信息', question: '需要你选择' } as const
+const CARD_TITLE = { approval: '需要你批准', credential: '需要登录信息', question: '需要你选择', browser: '需要你操作浏览器' } as const
 
 export interface IslandBrowser {
   open: boolean

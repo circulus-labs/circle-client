@@ -146,6 +146,8 @@ export async function createBridge(host: Host): Promise<CircleBridge> {
             ? `需要你批准：${approvalSubject(item.card.toolName, item.card.args)}`
             : item.card.kind === 'credential'
               ? `需要登录信息：${item.card.name ?? new URL(item.card.origin).host}`
+              : item.card.kind === 'browser'
+                ? `需要你在浏览器里操作：${item.card.reason}`
               : (item.card.questions[0]?.question ?? '需要你选择')
       } else if (item.kind === 'assistant' && Date.now() - item.time < 10_000) {
         body = item.text.slice(0, 140)
@@ -203,7 +205,7 @@ export async function createBridge(host: Host): Promise<CircleBridge> {
         socket = client.openBrowserView()
       } catch {
         queueMicrotask(onClose)
-        return () => {}
+        return { stop: () => {}, send: () => {} }
       }
       socket.onmessage = event => {
         try {
@@ -213,9 +215,14 @@ export async function createBridge(host: Host): Promise<CircleBridge> {
         }
       }
       socket.onclose = () => onClose()
-      return () => {
-        socket.onclose = null
-        socket.close()
+      return {
+        stop: () => {
+          socket.onclose = null
+          socket.close()
+        },
+        send: message => {
+          if (socket.readyState === 1) socket.send(JSON.stringify(message))
+        },
       }
     },
     pair: async (address, code, name) => {

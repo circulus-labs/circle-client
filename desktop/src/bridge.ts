@@ -46,6 +46,9 @@ import type {
   SecretInput,
   SecretPolicy,
   BrowserViewMessage,
+  BrowserClientMessage,
+  BrowserInput,
+  BrowserCard,
   SettingsPatch,
   SettingsResponse,
   TimelineItem,
@@ -93,6 +96,9 @@ export type {
   SecretInput,
   SecretPolicy,
   BrowserViewMessage,
+  BrowserClientMessage,
+  BrowserInput,
+  BrowserCard,
   SettingsPatch,
   SettingsResponse,
   TimelineItem,
@@ -121,6 +127,7 @@ export interface Toast {
 }
 
 type Unsubscribe = () => void
+export type BrowserWatch = { stop: () => void; send: (message: BrowserClientMessage) => void }
 
 /** A tab in the platform's own tab bar (iOS: a native Liquid Glass bar over the page). */
 export interface NativeTab {
@@ -196,8 +203,11 @@ export interface CircleBridge {
   deleteSecret(id: string): Promise<void>
   /** Answers a credential card: the login goes to the agent's browserd, the card closes with its handle. */
   answerCredential(cardId: string, answer: CredentialAnswer): Promise<CredentialAnswerResponse>
-  /** The agent's browser, live (feature "browser"), until the returned function is called. */
-  watchBrowser(onMessage: (message: BrowserViewMessage) => void, onClose: () => void): Unsubscribe
+  /**
+   * The agent's browser, live (feature "browser"), until `stop`. `send` carries the user's input
+   * on it (feature "browser-input"); closing the view hands the browser back to the agent.
+   */
+  watchBrowser(onMessage: (message: BrowserViewMessage) => void, onClose: () => void): BrowserWatch
   paperPdf(id: string): Promise<ArrayBuffer>
   paperDocument(kind: PaperDocumentKind, name: string): Promise<PaperDocument>
   signOut(): Promise<AppState>
