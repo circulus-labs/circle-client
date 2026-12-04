@@ -1,10 +1,13 @@
 // Connectors pane: "your connectors" and "can connect" lists, one connector's page with a
 // permission per tool, and the browser authorization (polled until the grant shows up).
+// Circle has no shared Google app: before the first connection the user creates their own OAuth
+// client in Google Cloud and imports its JSON file here (OAuthSetup walks them through it).
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, ask, cleanError, type ConnectorInfo, type ConnectorTool, type ToolPolicy } from '../bridge'
 import { timeOf } from '../format'
 import { ConnectorIcon, MoreIcon, SearchIcon } from '../icons'
 import { useToast } from '../toasts'
+import { Switch } from './Plugins'
 
 export interface ConnectorsHead {
   title: string
@@ -114,19 +117,41 @@ export function Connectors({ active, onHead }: { active: boolean; onHead: (head:
     await load()
   }
 
-  const setPolicy = async (c: ConnectorInfo, tool: string, policy: ToolPolicy) => {
-    const updated = await api.setToolPolicy(c.id, tool, policy)
+  const replace = useCallback((updated: ConnectorInfo) => {
     setList(current => (Array.isArray(current) ? current.map(x => (x.id === updated.id ? updated : x)) : current))
+  }, [])
+
+  const setPolicy = async (c: ConnectorInfo, tool: string, policy: ToolPolicy) => {
+    replace(await api.setToolPolicy(c.id, tool, policy))
   }
 
-  const pendingHint = connecting && (
-    <div className="pending-hint">
-      <span>已经在浏览器里打开了授权页面。授权完成后这里会自动更新。</span>
-      <button type="button" className="ghost small" onClick={() => setConnecting(null)}>
-        取消
-      </button>
-    </div>
-  )
+  const removeClient = async (c: ConnectorInfo) => {
+    const connected = c.status !== 'disconnected'
+    if (!(await ask(`移除导入的 OAuth 客户端？${connected ? `${c.name} 会一起断开。` : ''}之后要重新导入才能连接。`))) return
+    try {
+      replace(await api.removeOAuthClient(c.id))
+      toast('info', '已移除 OAuth 客户端')
+    } catch (error) {
+      toast('error', cleanError(error))
+    }
+    await load()
+  }
+
+  // The browser lands on http://127.0.0.1:…/v1/oauth/callback. When it runs on another machine
+  // than the agent (a phone, a server), that page cannot load: the user pastes its address here.
+  const finishByPaste = async (pasted: string) => {
+    if (!connecting || !pasted.trim()) return
+    try {
+      const done = await api.finishConnect(connecting.id, pasted.trim())
+      setConnecting(null)
+      toast('info', `${done.name} 已连接（${done.account}）`)
+    } catch (error) {
+      toast('error', cleanError(error))
+    }
+    await load()
+  }
+
+  const pendingHint = connecting && <PendingHint onCancel={() => setConnecting(null)} onPaste={finishByPaste} />
   const waiting = (
     <span className="conn-waiting">
       <span className="mini-spinner" />
@@ -138,7 +163,19 @@ export function Connectors({ active, onHead }: { active: boolean; onHead: (head:
   if (list === null) body = <div className="empty">加载中…</div>
   else if (list instanceof Error) body = <div className="empty">读取失败：{cleanError(list)}</div>
   else if (opened)
-    body = <Detail c={opened} connecting={connecting} waiting={waiting} pendingHint={pendingHint} onConnect={startConnect} onDisconnect={disconnect} onPolicy={setPolicy} />
+    body = (
+      <Detail
+        c={opened}
+        connecting={connecting}
+        waiting={waiting}
+        pendingHint={pendingHint}
+        onConnect={startConnect}
+        onDisconnect={disconnect}
+        onPolicy={setPolicy}
+        onClientImported={replace}
+        onRemoveClient={removeClient}
+      />
+    )
   else {
     const q = query.trim().toLowerCase()
     const matches = (c: ConnectorInfo) => !q || `${c.id} ${c.name} ${c.description} ${c.account ?? ''}`.toLowerCase().includes(q)
@@ -230,9 +267,9 @@ export function Connectors({ active, onHead }: { active: boolean; onHead: (head:
                   connecting?.id === c.id ? (
                     waiting
                   ) : !c.available ? (
-                    <span className="tag" title="服务器还没配置 Google OAuth 客户端（见 circle-gateway 的 README）">
-                      未配置
-                    </span>
+                    <button type="button" className="link" onClick={() => setDetailId(c.id)}>
+                      设置
+                    </button>
                   ) : (
                     <button type="button" className="link" disabled={Boolean(connecting)} onClick={() => startConnect(c)}>
                       连接
@@ -297,6 +334,8 @@ function Detail({
   onConnect,
   onDisconnect,
   onPolicy,
+  onClientImported,
+  onRemoveClient,
 }: {
   c: ConnectorInfo
   connecting: Connecting | null
@@ -305,6 +344,8 @@ function Detail({
   onConnect: (c: ConnectorInfo) => void
   onDisconnect: (c: ConnectorInfo) => void
   onPolicy: (c: ConnectorInfo, tool: string, policy: ToolPolicy) => Promise<void>
+  onClientImported: (c: ConnectorInfo) => void
+  onRemoveClient: (c: ConnectorInfo) => void
 }) {
   const busy = Boolean(connecting)
   return (
@@ -324,7 +365,7 @@ function Detail({
             ) : c.available ? (
               '还没连接'
             ) : (
-              '服务器还没配置 OAuth 客户端（见 circle-gateway 的 README）'
+              '要先在 Google Cloud 建一个你自己的 OAuth 客户端，按下面的步骤来'
             )}
           </div>
         </div>
@@ -362,9 +403,237 @@ function Detail({
         </div>
       )}
       {pendingHint}
+      {!c.available && <OAuthSetup c={c} onImported={onClientImported} />}
+      {c.oauthClient && (
+        <div className="oauth-client-line">
+          <span>
+            OAuth 客户端：{c.oauthClient.projectId ?? c.oauthClient.clientId}
+            {c.oauthClient.source === 'imported' ? '（你导入的）' : '（服务器提供）'}
+          </span>
+          {c.oauthClient.source === 'imported' && (
+            <span className="oauth-client-actions">
+              <ImportButton c={c} label="更换" className="link" disabled={busy} onImported={onClientImported} />
+              <button type="button" className="link danger" disabled={busy} onClick={() => onRemoveClient(c)}>
+                移除
+              </button>
+            </span>
+          )}
+        </div>
+      )}
+      {c.watch && c.status === 'connected' && <WatchSettings c={c} onChanged={onClientImported} />}
       <ToolPermissions tools={c.tools ?? []} onPolicy={(tool, policy) => onPolicy(c, tool, policy)} />
       <p className="muted small conn-note">设为「允许」的写入和删除，仍会先经过自动审查，看起来可疑的操作还是会问你。设为「不允许」的功能，agent 看不到。</p>
     </>
+  )
+}
+
+const WATCH_INTERVALS: Array<[number, string]> = [
+  [5, '每 5 分钟'],
+  [15, '每 15 分钟'],
+  [30, '每 30 分钟'],
+  [60, '每小时'],
+  [180, '每 3 小时'],
+]
+
+/** 主动查看新邮件: the switch, how often, and how the last check went. */
+function WatchSettings({ c, onChanged }: { c: ConnectorInfo; onChanged: (c: ConnectorInfo) => void }) {
+  const toast = useToast()
+  const watch = c.watch!
+  const save = async (body: { enabled?: boolean; everyMinutes?: number }) => {
+    try {
+      onChanged(await api.setConnectorWatch(c.id, body))
+    } catch (error) {
+      toast('error', cleanError(error))
+    }
+  }
+  const intervals = WATCH_INTERVALS.some(([m]) => m === watch.everyMinutes) ? WATCH_INTERVALS : [...WATCH_INTERVALS, [watch.everyMinutes, `每 ${watch.everyMinutes} 分钟`] as [number, string]]
+  const status = watch.lastError
+    ? `上次查看没成功（${timeOf(watch.lastError.at)}）：${watch.lastError.message}`
+    : watch.lastCheckAt
+      ? [`上次查看 ${timeOf(watch.lastCheckAt)}`, watch.lastAlertAt ? `上次提醒 ${timeOf(watch.lastAlertAt)}` : ''].filter(Boolean).join(' · ')
+      : watch.enabled
+        ? '还没查看过，agent 在线后几分钟内开始'
+        : ''
+  return (
+    <div>
+      <h4 className="conn-section">主动查看新邮件</h4>
+      <ul className="perm-list">
+        <li className="perm-row">
+          <div className="perm-text">
+            <div className="perm-title">有重要的新邮件时告诉我</div>
+            <div className="perm-desc">agent 定时看一眼收件箱，没有新邮件时不调用模型；有需要你回复、带截止日期、账单或安全提醒的邮件，就在对话里告诉你，日期会加进目标。</div>
+          </div>
+          <Switch label="主动查看新邮件" on={watch.enabled} onChange={enabled => save({ enabled })} />
+        </li>
+        {watch.enabled && (
+          <li className="perm-row">
+            <div className="perm-text">
+              <div className="perm-title">查看频率</div>
+              {status && <div className={`perm-desc${watch.lastError ? ' warn-text' : ''}`}>{status}</div>}
+            </div>
+            <select className="policy" aria-label="查看频率" value={watch.everyMinutes} onChange={event => void save({ everyMinutes: Number(event.target.value) })}>
+              {intervals.map(([minutes, label]) => (
+                <option key={minutes} value={minutes}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </li>
+        )}
+      </ul>
+    </div>
+  )
+}
+
+const CONSOLE = 'https://console.cloud.google.com'
+
+/** The steps to create one's own Google OAuth client, then a place to import its JSON file. */
+function OAuthSetup({ c, onImported }: { c: ConnectorInfo; onImported: (c: ConnectorInfo) => void }) {
+  const [dragging, setDragging] = useState(false)
+  const importFile = useImport(c, onImported)
+  return (
+    <div className="oauth-setup">
+      <p className="oauth-lead">
+        Circle 是开源的，没有统一的 Google 应用：每个人在 Google Cloud 建一个自己的，授权只发给你自己的应用，邮件也只经过你自己的 agent。大约 5 分钟，只需要做一次。
+      </p>
+      <ol className="oauth-steps">
+        <li>
+          <div className="step-title">新建一个 Google Cloud 项目</div>
+          <div className="step-desc">
+            打开 <a href={`${CONSOLE}/projectcreate`}>新建项目</a>，名字随便起（比如 Circle），创建后确认页面顶部选中的是这个项目。已经有项目也可以直接用。
+          </div>
+        </li>
+        <li>
+          <div className="step-title">启用 Gmail API</div>
+          <div className="step-desc">
+            打开 <a href={`${CONSOLE}/apis/library/gmail.googleapis.com`}>Gmail API</a>，点「启用」。
+          </div>
+        </li>
+        <li>
+          <div className="step-title">设置 OAuth 同意屏幕</div>
+          <div className="step-desc">
+            打开 <a href={`${CONSOLE}/auth/overview`}>Google Auth Platform</a>，点「开始」：应用名称填 Circle，用户类型选「外部」，其余按提示填你的邮箱。然后在{' '}
+            <a href={`${CONSOLE}/auth/audience`}>目标对象</a> 的「测试用户」里加上你要连接的 Gmail 地址。
+          </div>
+        </li>
+        <li>
+          <div className="step-title">创建 OAuth 客户端</div>
+          <div className="step-desc">
+            打开 <a href={`${CONSOLE}/auth/clients/create`}>创建客户端</a>，应用类型选<strong>「桌面应用」</strong>，名称随意。创建后在弹窗里点<strong>「下载 JSON」</strong>，得到一个 client_secret_….json。这个弹窗关了就不能再下载密钥，没下到就删掉重建一个。
+          </div>
+        </li>
+        <li>
+          <div className="step-title">导入下载的文件</div>
+          <div
+            className={`oauth-drop${dragging ? ' dragging' : ''}`}
+            onDragOver={event => {
+              event.preventDefault()
+              setDragging(true)
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={event => {
+              event.preventDefault()
+              setDragging(false)
+              const file = event.dataTransfer.files[0]
+              if (file) void importFile(file)
+            }}
+          >
+            <span>把 client_secret_….json 拖到这里，或者</span>
+            <ImportButton c={c} label="选择文件" className="primary small" onImported={onImported} />
+          </div>
+        </li>
+      </ol>
+      <p className="muted small conn-note">
+        文件只存在你自己的 agent 上，不会上传到别处。应用停在「测试」状态时，Google 每 7 天会让授权失效一次，到时在这里点「重新连接」就行；想免掉这一步，要把应用发布并通过 Google 的审核。
+      </p>
+    </div>
+  )
+}
+
+/** Reads a dropped or picked client_secret_….json and sends it to the agent. */
+function useImport(c: ConnectorInfo, onImported: (c: ConnectorInfo) => void) {
+  const toast = useToast()
+  return useCallback(
+    async (file: File) => {
+      let parsed: unknown
+      try {
+        parsed = JSON.parse(await file.text())
+      } catch {
+        toast('error', `${file.name} 不是 JSON 文件。要导入的是 Google Cloud 下载的 client_secret_….json。`)
+        return
+      }
+      try {
+        const updated = await api.importOAuthClient(c.id, parsed as Record<string, unknown>)
+        onImported(updated)
+        toast('info', updated.status === 'disconnected' ? `已导入，现在可以连接 ${c.name} 了` : '已更换 OAuth 客户端')
+      } catch (error) {
+        toast('error', cleanError(error))
+      }
+    },
+    [c.id, c.name, onImported, toast],
+  )
+}
+
+function ImportButton({ c, label, className, disabled = false, onImported }: { c: ConnectorInfo; label: string; className: string; disabled?: boolean; onImported: (c: ConnectorInfo) => void }) {
+  const input = useRef<HTMLInputElement>(null)
+  const importFile = useImport(c, onImported)
+  return (
+    <>
+      <input
+        ref={input}
+        type="file"
+        accept="application/json,.json"
+        hidden
+        onChange={event => {
+          const file = event.target.files?.[0]
+          event.target.value = ''
+          if (file) void importFile(file)
+        }}
+      />
+      <button type="button" className={className} disabled={disabled} onClick={() => input.current?.click()}>
+        {label}
+      </button>
+    </>
+  )
+}
+
+/** Waiting for the browser; if it ends on a page that cannot load, its address can be pasted. */
+function PendingHint({ onCancel, onPaste }: { onCancel: () => void; onPaste: (url: string) => Promise<void> }) {
+  const [open, setOpen] = useState(false)
+  const [value, setValue] = useState('')
+  const [sending, setSending] = useState(false)
+  return (
+    <div className="pending-hint">
+      <div className="pending-row">
+        <span>已经在浏览器里打开了授权页面。授权完成后这里会自动更新。</span>
+        <button type="button" className="ghost small" onClick={onCancel}>
+          取消
+        </button>
+      </div>
+      {!open ? (
+        <button type="button" className="link small" onClick={() => setOpen(true)}>
+          授权后浏览器显示「无法访问此网站」？
+        </button>
+      ) : (
+        <form
+          className="pending-paste"
+          onSubmit={async event => {
+            event.preventDefault()
+            setSending(true)
+            await onPaste(value)
+            setSending(false)
+          }}
+        >
+          <span className="muted small">浏览器和 agent 不在同一台机器上时会这样。把那个页面地址栏里的完整地址（http://127.0.0.1 开头）粘贴到这里：</span>
+          <div className="pending-paste-row">
+            <input type="url" placeholder="http://127.0.0.1:…/v1/oauth/callback?state=…" value={value} onChange={e => setValue(e.target.value)} autoFocus />
+            <button type="submit" className="primary small" disabled={sending || !value.trim()}>
+              完成连接
+            </button>
+          </div>
+        </form>
+      )}
+    </div>
   )
 }
 

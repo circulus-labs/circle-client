@@ -2,7 +2,7 @@
 // one per tool call (start and end merged), one per card (open → closed), one per background
 // subagent (started → finished), plus notices and reminders that came due.
 // Serializable, so platforms can cache it and redraw instantly on the next start.
-import type { Attachment, Card, CardResponse, ConversationEvent, NoticeCode, Reminder } from '@circle/protocol'
+import type { Attachment, Card, CardResponse, ConversationEvent, MailAlert, NoticeCode, Reminder } from '@circle/protocol'
 
 export type TimelineItem =
   | {
@@ -38,6 +38,8 @@ export type TimelineItem =
       response?: CardResponse
       answeredBy?: string
     }
+  /** The mail watch found mail worth a look (the agent's own message about it follows). */
+  | { key: string; kind: 'mail'; time: number; connector: string; alerts: MailAlert[] }
   /** A timed reminder came due (the agent's own message about it follows). */
   | { key: string; kind: 'reminder'; time: number; reminder: Reminder }
   /** A subagent the agent sent off to work in the background; the conversation goes on meanwhile. */
@@ -191,6 +193,8 @@ export class Timeline {
       }
       case 'reminder_due':
         return [this.push({ key: `e:${event.seq}`, kind: 'reminder', time, reminder: event.reminder })]
+      case 'mail_alert':
+        return [this.push({ key: `e:${event.seq}`, kind: 'mail', time, connector: event.connector, alerts: event.alerts })]
       case 'subagent_started':
         return [this.push({ key: `subagent:${event.id}`, kind: 'subagent', time, id: event.id, ...(event.description ? { description: event.description } : {}), status: 'running' })]
       case 'subagent_finished': {

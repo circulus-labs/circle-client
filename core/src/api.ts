@@ -3,6 +3,10 @@ import type {
   Attachment,
   ConnectorInfo,
   ConnectResponse,
+  ConnectorFinished,
+  ConnectorFinishRequest,
+  OAuthClientFile,
+  MailWatchRequest,
   CredentialRequest,
   CredentialStatus,
   DeviceInfo,
@@ -94,6 +98,30 @@ export class GatewayApi {
   setToolPolicy(id: string, tool: string, policy: ToolPolicy): Promise<ConnectorInfo> {
     const body: ToolPolicyRequest = { policy }
     return this.request('PUT', `/v1/connectors/${encodeURIComponent(id)}/tools/${encodeURIComponent(tool)}`, body)
+  }
+
+  /**
+   * Imports the user's own Google OAuth client: `file` is the parsed client_secret_….json that
+   * Google Cloud Console downloads for a "Desktop app" client. Returns the connector's updated info.
+   */
+  importOAuthClient(id: string, file: OAuthClientFile): Promise<ConnectorInfo> {
+    return this.request('PUT', `/v1/connectors/${encodeURIComponent(id)}/oauth-client`, file)
+  }
+
+  /** Turns the connector's mail watch on or off, or changes its interval; returns the connector's info. */
+  setConnectorWatch(id: string, body: MailWatchRequest): Promise<ConnectorInfo> {
+    return this.request('PUT', `/v1/connectors/${encodeURIComponent(id)}/watch`, body)
+  }
+
+  /** Forgets an imported OAuth client (its grants are disconnected). */
+  removeOAuthClient(id: string): Promise<ConnectorInfo> {
+    return this.request('DELETE', `/v1/connectors/${encodeURIComponent(id)}/oauth-client`)
+  }
+
+  /** Finishes authorizing from the address the browser ended up on, when it could not reach the server. */
+  finishConnect(id: string, url: string): Promise<ConnectorFinished> {
+    const body: ConnectorFinishRequest = { url }
+    return this.request('POST', `/v1/connectors/${encodeURIComponent(id)}/finish`, body)
   }
 
   async disconnect(id: string): Promise<void> {

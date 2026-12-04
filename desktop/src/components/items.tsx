@@ -5,7 +5,7 @@ import type { Attachment, Binding, CardResponse, TimelineItem } from '../bridge'
 import { SentAttachments } from '../attachments'
 import { argsText, dueLabel, EMAIL_TOOLS, emailFields, markdown, noticeText, parseArgs, timeOf, toolLabel, toolSummary, type Args } from '../format'
 import { CredentialDialog } from '../credentials'
-import { ClockIcon, SparkIcon, VaultIcon } from '../icons'
+import { ClockIcon, MailIcon, SparkIcon, VaultIcon } from '../icons'
 import type { PanelId } from '../panels'
 import { imeEnter } from '../ime'
 
@@ -48,6 +48,19 @@ export function TimelineRow({ item, ctx }: { item: TimelineItem; ctx: ItemContex
           </span>
         </button>
       )
+    case 'mail': {
+      const [first, ...rest] = item.alerts
+      const list = item.alerts.map(a => `${a.subject} — ${a.from}`).join('\n')
+      return (
+        <div className="row reminder-due mail-alert" title={`${title}\n${list}`}>
+          <MailIcon />
+          <span>
+            新邮件值得看：<strong>{first?.subject ?? ''}</strong>
+            {rest.length > 0 && <span className="muted"> 等 {item.alerts.length} 封</span>}
+          </span>
+        </div>
+      )
+    }
     case 'subagent':
       return <Subagent item={item} title={title} />
     case 'notice':

@@ -23,6 +23,9 @@ import {
   type CardResponse,
   type ClientMessage,
   type ConnectorInfo,
+  type ConnectorFinished,
+  type OAuthClientFile,
+  type MailWatchRequest,
   type ConnectResponse,
   type CredentialStatus,
   type DeviceInfo,
@@ -504,6 +507,22 @@ export class CircleClient extends Emitter<ClientEvents> {
 
   setToolPolicy(id: string, tool: string, policy: ToolPolicy): Promise<ConnectorInfo> {
     return this.api().setToolPolicy(id, tool, policy)
+  }
+
+  importOAuthClient(id: string, file: OAuthClientFile): Promise<ConnectorInfo> {
+    return this.api().importOAuthClient(id, file)
+  }
+
+  setConnectorWatch(id: string, body: MailWatchRequest): Promise<ConnectorInfo> {
+    return this.api().setConnectorWatch(id, body)
+  }
+
+  removeOAuthClient(id: string): Promise<ConnectorInfo> {
+    return this.api().removeOAuthClient(id)
+  }
+
+  finishConnect(id: string, url: string): Promise<ConnectorFinished> {
+    return this.api().finishConnect(id, url)
   }
 
   disconnectConnector(id: string): Promise<void> {

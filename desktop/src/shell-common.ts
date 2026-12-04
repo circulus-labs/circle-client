@@ -242,6 +242,10 @@ export async function createBridge(host: Host): Promise<CircleBridge> {
       return started
     },
     disconnect: id => client.disconnectConnector(id),
+    importOAuthClient: (id, file) => client.importOAuthClient(id, file),
+    removeOAuthClient: id => client.removeOAuthClient(id),
+    setConnectorWatch: (id, body) => client.setConnectorWatch(id, body),
+    finishConnect: (id, url) => client.finishConnect(id, url),
     createReminder: input => client.createReminder(input),
     updateReminder: (id, patch) => client.updateReminder(id, patch),
     deleteReminder: id => client.deleteReminder(id),
