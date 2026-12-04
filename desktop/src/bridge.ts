@@ -13,6 +13,7 @@ import type {
   ConnectorTool,
   ConnectorFinished,
   OAuthClientFile,
+  MailWatchRequest,
   PluginInfo,
   PluginKey,
   ConnectResponse,
@@ -165,6 +166,7 @@ export interface CircleBridge {
   disconnect(id: string): Promise<void>
   importOAuthClient(id: string, file: OAuthClientFile): Promise<ConnectorInfo>
   removeOAuthClient(id: string): Promise<ConnectorInfo>
+  setConnectorWatch(id: string, body: MailWatchRequest): Promise<ConnectorInfo>
   finishConnect(id: string, url: string): Promise<ConnectorFinished>
   setToolPolicy(id: string, tool: string, policy: ToolPolicy): Promise<ConnectorInfo>
   plugins(): Promise<PluginInfo[]>

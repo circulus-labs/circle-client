@@ -1128,6 +1128,9 @@ button.conn-name:focus-visible {
   background: var(--surface-2);
   font-size: 13px;
 }
+.perm-desc.warn-text {
+  color: var(--warn, #b26a00);
+}
 .oauth-client-actions {
   display: flex;
   gap: 12px;
@@ -2318,7 +2321,7 @@ body[data-platform='ios'] .island {
   color: var(--text);
   font-size: 13px;
 }
-.row.reminder-due:hover {
+.row.reminder-due:not(.mail-alert):hover {
   background: var(--surface-2);
 }
 .row.reminder-due > span {

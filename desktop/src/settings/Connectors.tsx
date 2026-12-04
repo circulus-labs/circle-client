@@ -7,6 +7,7 @@ import { api, ask, cleanError, type ConnectorInfo, type ConnectorTool, type Tool
 import { timeOf } from '../format'
 import { ConnectorIcon, MoreIcon, SearchIcon } from '../icons'
 import { useToast } from '../toasts'
+import { Switch } from './Plugins'
 
 export interface ConnectorsHead {
   title: string
@@ -419,9 +420,68 @@ function Detail({
           )}
         </div>
       )}
+      {c.watch && c.status === 'connected' && <WatchSettings c={c} onChanged={onClientImported} />}
       <ToolPermissions tools={c.tools ?? []} onPolicy={(tool, policy) => onPolicy(c, tool, policy)} />
       <p className="muted small conn-note">设为「允许」的写入和删除，仍会先经过自动审查，看起来可疑的操作还是会问你。设为「不允许」的功能，agent 看不到。</p>
     </>
+  )
+}
+
+const WATCH_INTERVALS: Array<[number, string]> = [
+  [5, '每 5 分钟'],
+  [15, '每 15 分钟'],
+  [30, '每 30 分钟'],
+  [60, '每小时'],
+  [180, '每 3 小时'],
+]
+
+/** 主动查看新邮件: the switch, how often, and how the last check went. */
+function WatchSettings({ c, onChanged }: { c: ConnectorInfo; onChanged: (c: ConnectorInfo) => void }) {
+  const toast = useToast()
+  const watch = c.watch!
+  const save = async (body: { enabled?: boolean; everyMinutes?: number }) => {
+    try {
+      onChanged(await api.setConnectorWatch(c.id, body))
+    } catch (error) {
+      toast('error', cleanError(error))
+    }
+  }
+  const intervals = WATCH_INTERVALS.some(([m]) => m === watch.everyMinutes) ? WATCH_INTERVALS : [...WATCH_INTERVALS, [watch.everyMinutes, `每 ${watch.everyMinutes} 分钟`] as [number, string]]
+  const status = watch.lastError
+    ? `上次查看没成功（${timeOf(watch.lastError.at)}）：${watch.lastError.message}`
+    : watch.lastCheckAt
+      ? [`上次查看 ${timeOf(watch.lastCheckAt)}`, watch.lastAlertAt ? `上次提醒 ${timeOf(watch.lastAlertAt)}` : ''].filter(Boolean).join(' · ')
+      : watch.enabled
+        ? '还没查看过，agent 在线后几分钟内开始'
+        : ''
+  return (
+    <div>
+      <h4 className="conn-section">主动查看新邮件</h4>
+      <ul className="perm-list">
+        <li className="perm-row">
+          <div className="perm-text">
+            <div className="perm-title">有重要的新邮件时告诉我</div>
+            <div className="perm-desc">agent 定时看一眼收件箱，没有新邮件时不调用模型；有需要你回复、带截止日期、账单或安全提醒的邮件，就在对话里告诉你，日期会加进目标。</div>
+          </div>
+          <Switch label="主动查看新邮件" on={watch.enabled} onChange={enabled => save({ enabled })} />
+        </li>
+        {watch.enabled && (
+          <li className="perm-row">
+            <div className="perm-text">
+              <div className="perm-title">查看频率</div>
+              {status && <div className={`perm-desc${watch.lastError ? ' warn-text' : ''}`}>{status}</div>}
+            </div>
+            <select className="policy" aria-label="查看频率" value={watch.everyMinutes} onChange={event => void save({ everyMinutes: Number(event.target.value) })}>
+              {intervals.map(([minutes, label]) => (
+                <option key={minutes} value={minutes}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </li>
+        )}
+      </ul>
+    </div>
   )
 }
 

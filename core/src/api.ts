@@ -6,6 +6,7 @@ import type {
   ConnectorFinished,
   ConnectorFinishRequest,
   OAuthClientFile,
+  MailWatchRequest,
   CredentialRequest,
   CredentialStatus,
   DeviceInfo,
@@ -105,6 +106,11 @@ export class GatewayApi {
    */
   importOAuthClient(id: string, file: OAuthClientFile): Promise<ConnectorInfo> {
     return this.request('PUT', `/v1/connectors/${encodeURIComponent(id)}/oauth-client`, file)
+  }
+
+  /** Turns the connector's mail watch on or off, or changes its interval; returns the connector's info. */
+  setConnectorWatch(id: string, body: MailWatchRequest): Promise<ConnectorInfo> {
+    return this.request('PUT', `/v1/connectors/${encodeURIComponent(id)}/watch`, body)
   }
 
   /** Forgets an imported OAuth client (its grants are disconnected). */
