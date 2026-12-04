@@ -10,6 +10,7 @@ import { api, cleanError, type Reminder, type ReminderInput } from '../bridge'
 import { clockOf, dayKey, daysFromToday, dueLabel, isOverdue } from '../format'
 import { CalendarIcon, CheckIcon, ChevronIcon, ClockIcon, PlusIcon, TrashIcon } from '../icons'
 import { useToast } from '../toasts'
+import { imeEnter } from '../ime'
 
 /** How long a ticked item stays where it was. */
 const SETTLE_MS = 1500
@@ -414,7 +415,7 @@ function ReminderEditor({
     if (event.key === 'Escape') {
       event.stopPropagation()
       onClose()
-    } else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey || (event.target as HTMLElement).tagName === 'INPUT')) {
+    } else if (event.key === 'Enter' && !imeEnter(event.nativeEvent) && (event.metaKey || event.ctrlKey || (event.target as HTMLElement).tagName === 'INPUT')) {
       event.preventDefault()
       void save()
     }
