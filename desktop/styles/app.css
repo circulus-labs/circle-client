@@ -4309,29 +4309,31 @@ body.scanning #root {
 /* ---------- sending: the message flies from the composer (Conversation, launch.ts) ---------- */
 
 .row.user .bubble {
-  transition: background-color 0.32s ease, color 0.32s ease, opacity 0.3s ease;
+  transition: opacity 0.3s ease;
 }
 .row.user .meta {
-  transition: opacity 0.3s ease 0.15s;
+  transition: opacity 0.3s ease 0.1s;
 }
-/* Above the dock while it rises out of the composer. */
-.row.user.flying {
+/* The text rides above the dock while it rises out of the composer; its background is the
+   separate .send-shape, which starts as a copy of the whole composer and shrinks into the bubble. */
+.row.user[data-flying] {
   position: relative;
-  z-index: 6;
+  z-index: 7;
   will-change: transform;
 }
-.row.user.flying .bubble {
+.row.user[data-flying] .bubble {
   opacity: 1;
+  background: transparent;
 }
-/* The first frame: still text in the box, no bubble yet. */
-.row.user.launching .bubble {
-  background-color: transparent;
-  color: var(--text);
-  transition: none;
-}
-.row.user.launching .meta {
+.row.user[data-flying] .meta {
   opacity: 0;
   transition: none;
+}
+.send-shape {
+  position: absolute;
+  z-index: 6;
+  pointer-events: none;
+  will-change: left, top, width, height;
 }
 /* 发送中… floats under the bubble instead of taking a line: when the gateway confirms the message
    it goes away without the list jumping. */

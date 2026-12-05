@@ -59,43 +59,69 @@ export function Conversation({ items, hide, ctx, running, follow, dock }: {
     if (item?.kind !== 'user' || !item.pending) return
     const launch = takeLaunch(item.text)
     const el = scroller.current
+    const stage = el?.parentElement
     const row = list.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(item.key)}"]`)
-    if (!launch || !el || !row || reducedMotion()) return
+    if (!launch || !el || !stage || !row || reducedMotion()) return
     flight.current?.()
 
-    const anchor = row.querySelector<HTMLElement>('.bubble') ?? row
+    const bubble = row.querySelector<HTMLElement>('.bubble')
+    const anchor = bubble ?? row
     const style = getComputedStyle(anchor)
-    const padLeft = parseFloat(style.paddingLeft)
-    const padTop = parseFloat(style.paddingTop)
-    // How far the list scrolls up under the message: from where it was, but never more than the
-    // message's own height (scrolled far up, it jumps most of the way first).
+    const padLeft = bubble ? parseFloat(style.paddingLeft) : 0
+    const padTop = bubble ? parseFloat(style.paddingTop) : 0
+    const radius = parseFloat(style.borderTopLeftRadius) || 0
+    const from = { bg: rgba(launch.background), fg: rgba(launch.color) }
+    const to = { bg: rgba(style.backgroundColor), fg: rgba(style.color) }
+    // The bubble's background is drawn by `shape` while it flies: it starts as the whole composer
+    // (in front of it: the box seems to lift off) and shrinks into the bubble.
+    const shape = bubble ? document.createElement('div') : null
+    if (shape) {
+      shape.className = 'send-shape'
+      stage.appendChild(shape)
+    }
+    // The list scrolls up under the message from where it was, but never more than the message's
+    // own height (scrolled far up, it jumps most of the way first).
     const start = Math.max(el.scrollTop, el.scrollHeight - el.clientHeight - row.offsetHeight - 32)
     let tx = 0
     let ty = 0
     stick.current = true
-    row.classList.add('flying', 'launching')
-    let settle = requestAnimationFrame(() => {
-      settle = requestAnimationFrame(() => row.classList.remove('launching'))
-    })
+    row.dataset.flying = ''
     const stop = runSpring(
       SEND_SPRING,
       p => {
+        const q = 1 - p
         // The bottom is recomputed every frame: the dock shrinks back to one line meanwhile.
         const max = el.scrollHeight - el.clientHeight
         el.scrollTop = start + (max - start) * p
         const gap = max - el.scrollTop
         const rect = anchor.getBoundingClientRect()
-        // Where the text starts now without our transform, and where it will rest at the bottom.
-        const x = rect.left - tx + padLeft
-        const y = rect.top - ty + padTop
-        const restY = y - gap
-        tx = (launch.x - x) * (1 - p)
-        ty = launch.y + (restY - launch.y) * p - y
-        row.style.transform = p >= 1 ? '' : `translate(${tx}px, ${ty}px)`
+        // Where the bubble is now without our transform, and where it will rest at the bottom.
+        const left = rect.left - tx
+        const top = rect.top - ty
+        const restTop = top - gap
+        tx = (launch.x - (left + padLeft)) * q
+        ty = launch.y + (restTop + padTop - launch.y) * p - (top + padTop)
+        if (p >= 1) return
+        row.style.transform = `translate(${tx}px, ${ty}px)`
+        if (!shape || !bubble) return
+        const origin = stage.getBoundingClientRect()
+        const box = launch.box
+        const mix = (a: number, b: number) => a + (b - a) * p
+        shape.style.left = `${mix(box.left, left) - origin.left}px`
+        shape.style.top = `${mix(box.top, restTop) - origin.top}px`
+        shape.style.width = `${Math.max(0, mix(box.width, rect.width))}px`
+        shape.style.height = `${Math.max(0, mix(box.height, rect.height))}px`
+        shape.style.borderRadius = `${Math.max(0, mix(box.radius, radius))}px`
+        // Colours blend over the first part of the flight, so it reads as a bubble early on.
+        const c = Math.min(1, Math.max(0, p / 0.6))
+        shape.style.backgroundColor = blend(from.bg, to.bg, c)
+        bubble.style.color = blend(from.fg, to.fg, c)
       },
       () => {
-        cancelAnimationFrame(settle)
-        row.classList.remove('flying', 'launching')
+        row.style.transform = ''
+        if (bubble) bubble.style.color = ''
+        shape?.remove()
+        delete row.dataset.flying
         flight.current = null
         toBottom()
       },
@@ -187,4 +213,17 @@ export function Conversation({ items, hide, ctx, running, follow, dock }: {
       </div>
     </div>
   )
+}
+
+type RGBA = [number, number, number, number]
+
+/** `rgb(…)` / `rgba(…)` as numbers; anything else counts as transparent. */
+function rgba(css: string): RGBA {
+  const n = css.match(/[\d.]+/g)?.map(Number) ?? []
+  return n.length >= 3 ? [n[0], n[1], n[2], n[3] ?? 1] : [0, 0, 0, 0]
+}
+
+function blend(a: RGBA, b: RGBA, t: number): string {
+  const m = (i: number) => a[i] + (b[i] - a[i]) * t
+  return `rgba(${m(0)}, ${m(1)}, ${m(2)}, ${m(3)})`
 }
