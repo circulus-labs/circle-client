@@ -7,6 +7,7 @@ import { formatSize } from '../format'
 import { ArrowUpIcon, PlusIcon, SmallCloseIcon, StopIcon, UploadIcon } from '../icons'
 import { useToast } from '../toasts'
 import { imeEnter } from '../ime'
+import { markLaunch } from '../launch'
 
 interface Draft {
   key: number
@@ -98,6 +99,7 @@ export function Composer({ running, canDrop, onStop }: { running: boolean; canDr
     if (!canSend) return
     const body = text.trim()
     const sending = drafts
+    if (input.current) markLaunch(input.current, body)
     setText('')
     setDrafts([])
     try {

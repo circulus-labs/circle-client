@@ -107,7 +107,7 @@ function Subagent({ item, title }: { item: Item<'subagent'>; title: string }) {
 function UserMessage({ item, ctx, title }: { item: Item<'user'>; ctx: ItemContext; title: string }) {
   const fromElsewhere = item.deviceId && ctx.binding && item.deviceId !== ctx.binding.device.id
   return (
-    <div className={`row user${item.pending ? ' pending' : ''}`} title={title}>
+    <div className={`row user${item.pending ? ' pending' : ''}`} title={title} data-key={item.key}>
       {item.attachments?.length ? <SentAttachments list={item.attachments} onView={ctx.onView} /> : null}
       {item.text && <div className="bubble">{item.text}</div>}
       {item.pending ? <div className="meta">{ctx.connected ? '发送中…' : '等连上后发送'}</div> : fromElsewhere ? <div className="meta">来自另一台设备</div> : null}

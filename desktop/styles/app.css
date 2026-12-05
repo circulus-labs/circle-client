@@ -4305,3 +4305,44 @@ body.scanning #root {
   object-fit: cover;
   background: #000;
 }
+
+/* ---------- sending: the message flies from the composer (Conversation, launch.ts) ---------- */
+
+.row.user .bubble {
+  transition: background-color 0.32s ease, color 0.32s ease, opacity 0.3s ease;
+}
+.row.user .meta {
+  transition: opacity 0.3s ease 0.15s;
+}
+/* Above the dock while it rises out of the composer. */
+.row.user.flying {
+  position: relative;
+  z-index: 6;
+  will-change: transform;
+}
+.row.user.flying .bubble {
+  opacity: 1;
+}
+/* The first frame: still text in the box, no bubble yet. */
+.row.user.launching .bubble {
+  background-color: transparent;
+  color: var(--text);
+  transition: none;
+}
+.row.user.launching .meta {
+  opacity: 0;
+  transition: none;
+}
+/* 发送中… floats under the bubble instead of taking a line: when the gateway confirms the message
+   it goes away without the list jumping. */
+.row.user.pending {
+  position: relative;
+}
+.row.user.pending .meta {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  margin-top: 1px;
+  line-height: 12px;
+  white-space: nowrap;
+}
