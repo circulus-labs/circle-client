@@ -85,6 +85,7 @@ export function Models({ active }: { active: boolean }) {
       {settings.agent.connected && !settings.agent.supported && <div className="conn-notice">agent 的镜像版本较旧，还不能在这里设置 API key 和自定义端点。请更新 circle-agent。</div>}
       {settings.lastError && <div className="conn-notice warn">上次切换没有成功，已回到之前的模型：{settings.lastError}</div>}
       <ModelPicker settings={settings} catalog={catalog} onSave={save} />
+      <Compaction settings={settings} catalog={catalog} onSave={save} />
       <Keys settings={settings} catalog={catalog} onChanged={load} />
       <Endpoints settings={settings} onSave={save} />
     </section>
@@ -218,6 +219,52 @@ function ModelPicker({ settings, catalog, onSave }: { settings: SettingsResponse
           {saving ? '保存中…' : '保存'}
         </button>
       </div>
+    </>
+  )
+}
+
+// ---------------------------------------------------------------------------- compaction
+
+type CompactAt = NonNullable<SettingsResponse['compactAt']>
+const COMPACT_POINTS: CompactAt[] = [300_000, 400_000, 500_000, 1_000_000]
+
+/**
+ * When a long conversation is summarised to make room. Earlier means cheaper, faster turns (and
+ * scheduled tasks in subagents stay small); later keeps more of the conversation word for word.
+ */
+function Compaction({ settings, catalog, onSave }: { settings: SettingsResponse; catalog: ModelsResponse | null; onSave: (patch: { compactAt: CompactAt | null }, done: string) => Promise<boolean> }) {
+  const [saving, setSaving] = useState(false)
+  const value = settings.compactAt ?? ''
+  const { provider, model } = split(settings.model)
+  const window = catalog?.providers.find(p => p.id === provider)?.models.find(m => m.id === model)?.contextWindow
+
+  const pick = async (next: string) => {
+    setSaving(true)
+    const at = next === '' ? null : (Number(next) as CompactAt)
+    await onSave({ compactAt: at }, at === null ? '上下文压缩已恢复默认，agent 会在空闲时重启生效' : `上下文到 ${tokens(at)} 时压缩，agent 会在空闲时重启生效`)
+    setSaving(false)
+  }
+
+  return (
+    <>
+      <h4>上下文压缩</h4>
+      <div className="group">
+        <label className="row-item">
+          <span className="label">压缩时机</span>
+          <select className="policy wide" value={value} disabled={saving} onChange={e => void pick(e.target.value)}>
+            <option value="">默认（模型窗口的 80%{window ? `，约 ${tokens(Math.floor(window * 0.8))}` : ''}）</option>
+            {COMPACT_POINTS.map(at => (
+              <option key={at} value={at}>
+                到 {tokens(at)} token 时压缩
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <p className="field-hint">
+        对话越过这个长度时，较早的部分会被总结成一段摘要，最近的对话原样保留。压得早，每轮更快更省、子任务也不容易撑满；压得晚，记得的原话更多。
+        {settings.compactAt && window && settings.compactAt >= window * 0.9 ? ` 当前模型的窗口是 ${tokens(window)}，会在装满之前就压缩。` : ''}
+      </p>
     </>
   )
 }

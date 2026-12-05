@@ -125,6 +125,12 @@ export const NavIcons = {
       <path d="m11.3 11.7 8.2-8.2M16.5 6.5l2.5 2.5M14 9l2 2" />
     </svg>
   ),
+  browser: (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="2.5" y="4" width="19" height="16" rx="2.5" />
+      <path d="M2.5 8.5h19M6 6.25h.01M8.5 6.25h.01" />
+    </svg>
+  ),
   devices: (
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <rect x="2.5" y="4.5" width="14" height="10" rx="1.5" />

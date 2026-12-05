@@ -8,6 +8,7 @@
 // shell (web-shell.ts), in shell-common.ts.
 import type { Platform } from '@circle/client-core'
 import { addPluginListener, Channel, invoke } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
 import { confirm, message as notice } from '@tauri-apps/plugin-dialog'
 import { fetch as nativeFetch } from '@tauri-apps/plugin-http'
 import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification'
@@ -16,7 +17,7 @@ import NativeSocket, { type Message } from '@tauri-apps/plugin-websocket'
 import { getCurrent, onOpenUrl } from '@tauri-apps/plugin-deep-link'
 import { Format, cancel, checkPermissions, requestPermissions, scan } from '@tauri-apps/plugin-barcode-scanner'
 import type { CircleBridge, NativeTabs } from './bridge'
-import { createBridge } from './shell-common'
+import { createBridge, type ChromeLinkEvent } from './shell-common'
 
 interface AppInfo {
   platform: string
@@ -189,6 +190,16 @@ export async function createShell(): Promise<CircleBridge> {
           start: () => invoke<string>('start_local_agent'),
         }
       : undefined,
+    chromeLink:
+      info.platform === 'macos'
+        ? {
+            enable: enabled => invoke('chrome_link_enable', { enabled }),
+            status: () => invoke('chrome_link_status'),
+            send: (conn, line) => invoke('chrome_link_send', { conn, line }),
+            close: (conn, message) => invoke('chrome_link_close', { conn, message }),
+            listen: async handler => void (await listen<ChromeLinkEvent>('chrome-link', event => handler(event.payload))),
+          }
+        : undefined,
     pairingLinks: mobile ? { listen: async callback => void (await onOpenUrl(callback)), current: () => getCurrent() } : undefined,
     confirm: message => confirm(message, { title: 'Circle', kind: 'warning', okLabel: '确定', cancelLabel: '取消' }),
     alert: async text => void (await notice(text, { title: 'Circle', okLabel: '好' })),

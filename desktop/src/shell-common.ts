@@ -6,7 +6,7 @@
 // - shell.ts      the Tauri app (desktop, iOS): native storage, keychain, HTTP and WebSocket plugins
 // - web-shell.ts  the web app in a browser (also added to a phone's home screen)
 import { AccountClient, CircleClient, type Platform, type TimelineItem } from '@circle/client-core'
-import type { AppState, CircleBridge, NativeTabs } from './bridge'
+import type { AppState, ChromeLinkStatus, CircleBridge, NativeTabs } from './bridge'
 
 export interface HostInfo {
   /** Also set as `body[data-platform]` for the styles: 'macos', 'windows', 'linux', 'ios', 'android' or 'web'. */
@@ -48,6 +48,67 @@ export interface Host {
   alert?: (message: string) => Promise<void>
   /** Phone apps: reads one QR code with the camera. */
   scanner?: { scan(): Promise<string>; cancel(): Promise<void> }
+  /** macOS app: the native end of Circle's Chrome extension (src-tauri/src/chrome.rs). */
+  chromeLink?: ChromeLinkHost
+}
+
+export type ChromeLinkEvent = { kind: 'open'; conn: number } | { kind: 'frame'; conn: number; line: string } | { kind: 'close'; conn: number }
+
+export interface ChromeLinkHost {
+  enable(enabled: boolean): Promise<void>
+  status(): Promise<ChromeLinkStatus>
+  send(conn: number, line: string): Promise<void>
+  close(conn: number, message?: string): Promise<void>
+  listen(handler: (event: ChromeLinkEvent) => void): Promise<void>
+}
+
+const CHROME_LINK_KEY = 'chrome-link'
+
+/**
+ * Carries the extension's link to the agent's home server (WS /v1/browser/link), through the same
+ * connection as everything else: loopback for this Mac's own agent, end to end for one elsewhere.
+ * The frames are not read here. Turned on with the "我的 Chrome" setting.
+ */
+async function relayChromeLink(host: ChromeLinkHost, client: CircleClient, kv: Platform['kv']): Promise<void> {
+  type Link = { socket?: WebSocket; queue: string[] }
+  const links = new Map<number, Link>()
+  await host.listen(event => {
+    if (event.kind === 'open') {
+      const link: Link = { queue: [] }
+      links.set(event.conn, link)
+      let socket: WebSocket
+      try {
+        socket = client.openBrowserLink()
+      } catch {
+        links.delete(event.conn)
+        void host.close(event.conn, 'Circle 还没有连上 agent')
+        return
+      }
+      link.socket = socket
+      socket.onopen = () => {
+        for (const line of link.queue.splice(0)) socket.send(line)
+      }
+      socket.onmessage = message => void host.send(event.conn, String(message.data)).catch(() => socket.close())
+      socket.onclose = () => {
+        links.delete(event.conn)
+        void host.close(event.conn, '连不上 Circle 的 agent')
+      }
+      return
+    }
+    const link = links.get(event.conn)
+    if (!link) return
+    if (event.kind === 'close') {
+      links.delete(event.conn)
+      if (link.socket) {
+        link.socket.onclose = null
+        link.socket.close()
+      }
+      return
+    }
+    if (link.socket?.readyState === 1) link.socket.send(event.line)
+    else link.queue.push(event.line)
+  })
+  await host.enable((await kv.get<boolean>(CHROME_LINK_KEY)) === true)
 }
 
 export async function createBridge(host: Host): Promise<CircleBridge> {
@@ -146,6 +207,8 @@ export async function createBridge(host: Host): Promise<CircleBridge> {
             ? `需要你批准：${approvalSubject(item.card.toolName, item.card.args)}`
             : item.card.kind === 'credential'
               ? `需要登录信息：${item.card.name ?? new URL(item.card.origin).host}`
+              : item.card.kind === 'browser'
+                ? `需要你在浏览器里操作：${item.card.reason}`
               : (item.card.questions[0]?.question ?? '需要你选择')
       } else if (item.kind === 'assistant' && Date.now() - item.time < 10_000) {
         body = item.text.slice(0, 140)
@@ -179,6 +242,8 @@ export async function createBridge(host: Host): Promise<CircleBridge> {
 
   await client.start()
   void keepLocalAgent()
+  const chromeLink = host.chromeLink
+  if (chromeLink) void relayChromeLink(chromeLink, client, host.platform.kv).catch(error => console.warn('[chrome] link unavailable', error))
 
   return {
     platform: info.platform,
@@ -197,13 +262,24 @@ export async function createBridge(host: Host): Promise<CircleBridge> {
     setSecret: (id, input) => client.setSecret(id, input),
     answerCredential: (cardId, answer) => client.answerCredential(cardId, answer),
     deleteSecret: id => client.deleteSecret(id),
+    browserProvider: () => client.browserProvider(),
+    setBrowserProvider: provider => client.setBrowserProvider(provider),
+    chromeLink: chromeLink
+      ? {
+          status: () => chromeLink.status(),
+          setEnabled: async enabled => {
+            await host.platform.kv.set(CHROME_LINK_KEY, enabled)
+            await chromeLink.enable(enabled)
+          },
+        }
+      : undefined,
     watchBrowser: (onMessage, onClose) => {
       let socket: WebSocket
       try {
         socket = client.openBrowserView()
       } catch {
         queueMicrotask(onClose)
-        return () => {}
+        return { stop: () => {}, send: () => {} }
       }
       socket.onmessage = event => {
         try {
@@ -213,9 +289,14 @@ export async function createBridge(host: Host): Promise<CircleBridge> {
         }
       }
       socket.onclose = () => onClose()
-      return () => {
-        socket.onclose = null
-        socket.close()
+      return {
+        stop: () => {
+          socket.onclose = null
+          socket.close()
+        },
+        send: message => {
+          if (socket.readyState === 1) socket.send(JSON.stringify(message))
+        },
       }
     },
     pair: async (address, code, name) => {

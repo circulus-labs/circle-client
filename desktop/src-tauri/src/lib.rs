@@ -17,6 +17,8 @@ use serde_json::Value;
 use tauri::ipc::{InvokeBody, Request};
 use tauri::{AppHandle, Manager, Runtime};
 
+#[cfg(target_os = "macos")]
+mod chrome;
 #[cfg(debug_assertions)]
 mod debug;
 
@@ -108,7 +110,7 @@ fn find_agent_runtime<R: Runtime>(app: &AppHandle<R>) -> Option<PathBuf> {
     None
 }
 
-fn set_mode(path: &Path, mode: u32) {
+pub(crate) fn set_mode(path: &Path, mode: u32) {
     #[cfg(unix)]
     let _ = fs::set_permissions(path, fs::Permissions::from_mode(mode));
     #[cfg(not(unix))]
@@ -456,6 +458,14 @@ fn percent_decode(s: &str) -> String {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Started by Chrome as the native host of Circle's extension: relay, no window.
+    #[cfg(target_os = "macos")]
+    if let Some(origin) = std::env::args().nth(1).filter(|a| a.starts_with("chrome-extension://")) {
+        if let Ok(state_dir) = circle_state_dir() {
+            chrome::native_host(&origin, &state_dir);
+        }
+        return;
+    }
     let builder = tauri::Builder::default();
     #[cfg(desktop)]
     // A profile is a separate installation in all but name: it runs next to the everyday one.
@@ -475,6 +485,20 @@ pub fn run() {
     let builder = builder.setup(|app| {
         #[cfg(debug_assertions)]
         debug::start(app.handle().clone());
+        // 我的 Chrome: Chrome finds the native host through a manifest; the extension's link
+        // arrives on a socket under the state dir (only while the user has it turned on).
+        #[cfg(target_os = "macos")]
+        if let Ok(state_dir) = circle_state_dir() {
+            // Only the everyday installation registers itself with Chrome; a profile is for testing.
+            if profile().is_none() || std::env::var_os("CIRCLE_CHROME_HOST").is_some() {
+                if let Err(e) = chrome::register_host() {
+                    eprintln!("[chrome] could not register the native host: {e}");
+                }
+            }
+            if let Err(e) = chrome::start(app.handle().clone(), &state_dir) {
+                eprintln!("[chrome] could not listen for the extension: {e}");
+            }
+        }
         // A local agent that was started here before starts with the app. Through ensure_local_agent,
         // so the page's own start_local_agent waits for this runner instead of starting a second one.
         if let (Some(_), Ok(state_dir)) = (find_agent_runtime(app.handle()), circle_state_dir()) {
@@ -504,6 +528,14 @@ pub fn run() {
             save_attachment,
             set_badge,
             focus_window,
+            #[cfg(target_os = "macos")]
+            chrome::chrome_link_enable,
+            #[cfg(target_os = "macos")]
+            chrome::chrome_link_send,
+            #[cfg(target_os = "macos")]
+            chrome::chrome_link_close,
+            #[cfg(target_os = "macos")]
+            chrome::chrome_link_status,
             #[cfg(debug_assertions)]
             debug::debug_report,
         ])

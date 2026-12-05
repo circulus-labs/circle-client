@@ -3823,6 +3823,85 @@ button.link.show-all {
   padding: 0 16px;
 }
 
+/* Driving the agent's browser (feature "browser-input") */
+.browser-nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: -8px;
+  flex: none;
+}
+.browser-nav .icon {
+  width: 28px;
+  height: 28px;
+}
+.browser-nav .icon svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.browser-forward svg {
+  transform: scaleX(-1);
+}
+input.browser-address {
+  border: 0;
+  background: transparent;
+  font: inherit;
+  padding: 2px 0;
+  outline: none;
+}
+input.browser-address:focus {
+  color: var(--text);
+}
+.browser-handback {
+  flex: none;
+  white-space: nowrap;
+}
+.browser-hint {
+  margin: -4px 8px 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.browser-view[data-driving] .browser-hint {
+  color: var(--accent);
+}
+.browser-screen {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+.browser-screen img[data-drivable] {
+  cursor: default;
+  touch-action: none;
+}
+.browser-view[data-driving] .browser-stage {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.browser-keys {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  resize: none;
+  pointer-events: none;
+}
+.browser-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
 /* ---- 设置 → 密钥 and the credential card: grouped rows on a raised surface ---- */
 .secrets-intro {
   display: flex;

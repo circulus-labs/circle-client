@@ -46,6 +46,11 @@ import type {
   SecretInput,
   SecretPolicy,
   BrowserViewMessage,
+  BrowserClientMessage,
+  BrowserInput,
+  BrowserCard,
+  BrowserProvider,
+  BrowserProviderInfo,
   SettingsPatch,
   SettingsResponse,
   TimelineItem,
@@ -93,6 +98,11 @@ export type {
   SecretInput,
   SecretPolicy,
   BrowserViewMessage,
+  BrowserClientMessage,
+  BrowserInput,
+  BrowserCard,
+  BrowserProvider,
+  BrowserProviderInfo,
   SettingsPatch,
   SettingsResponse,
   TimelineItem,
@@ -121,6 +131,9 @@ export interface Toast {
 }
 
 type Unsubscribe = () => void
+export type BrowserWatch = { stop: () => void; send: (message: BrowserClientMessage) => void }
+/** This app's end of Circle's Chrome extension (macOS app): whether it lets the extension link. */
+export type ChromeLinkStatus = { enabled: boolean; connected: boolean; product?: string }
 
 /** A tab in the platform's own tab bar (iOS: a native Liquid Glass bar over the page). */
 export interface NativeTab {
@@ -196,8 +209,16 @@ export interface CircleBridge {
   deleteSecret(id: string): Promise<void>
   /** Answers a credential card: the login goes to the agent's browserd, the card closes with its handle. */
   answerCredential(cardId: string, answer: CredentialAnswer): Promise<CredentialAnswerResponse>
-  /** The agent's browser, live (feature "browser"), until the returned function is called. */
-  watchBrowser(onMessage: (message: BrowserViewMessage) => void, onClose: () => void): Unsubscribe
+  /**
+   * The agent's browser, live (feature "browser"), until `stop`. `send` carries the user's input
+   * on it (feature "browser-input"); closing the view hands the browser back to the agent.
+   */
+  watchBrowser(onMessage: (message: BrowserViewMessage) => void, onClose: () => void): BrowserWatch
+  /** Which browser the agent uses (feature "browser-link"): its own, or the user's Chrome. */
+  browserProvider(): Promise<BrowserProviderInfo>
+  setBrowserProvider(provider: BrowserProvider): Promise<BrowserProviderInfo>
+  /** Present in the macOS app: the native end of Circle's Chrome extension on this computer. */
+  chromeLink?: { status(): Promise<ChromeLinkStatus>; setEnabled(enabled: boolean): Promise<void> }
   paperPdf(id: string): Promise<ArrayBuffer>
   paperDocument(kind: PaperDocumentKind, name: string): Promise<PaperDocument>
   signOut(): Promise<AppState>
