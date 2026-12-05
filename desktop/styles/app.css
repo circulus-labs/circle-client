@@ -4305,3 +4305,46 @@ body.scanning #root {
   object-fit: cover;
   background: #000;
 }
+
+/* ---------- sending: the message flies from the composer (Conversation, launch.ts) ---------- */
+
+.row.user .bubble {
+  transition: opacity 0.3s ease;
+}
+.row.user .meta {
+  transition: opacity 0.3s ease 0.1s;
+}
+/* The text rides above the dock while it rises out of the composer; its background is the
+   separate .send-shape, which starts as a copy of the whole composer and shrinks into the bubble. */
+.row.user[data-flying] {
+  position: relative;
+  z-index: 7;
+  will-change: transform;
+}
+.row.user[data-flying] .bubble {
+  opacity: 1;
+  background: transparent;
+}
+.row.user[data-flying] .meta {
+  opacity: 0;
+  transition: none;
+}
+.send-shape {
+  position: absolute;
+  z-index: 6;
+  pointer-events: none;
+  will-change: left, top, width, height;
+}
+/* 发送中… floats under the bubble instead of taking a line: when the gateway confirms the message
+   it goes away without the list jumping. */
+.row.user.pending {
+  position: relative;
+}
+.row.user.pending .meta {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  margin-top: 1px;
+  line-height: 12px;
+  white-space: nowrap;
+}
