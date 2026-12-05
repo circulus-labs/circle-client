@@ -111,7 +111,7 @@ function UserMessage({ item, ctx, title }: { item: Item<'user'>; ctx: ItemContex
   const { quote, body } = splitQuote(item.text)
   const press = useLongPress()
   return (
-    <div className={`row user message${item.pending ? ' pending' : ''}${press.active ? ' touched' : ''}`} title={title} {...press.bind}>
+    <div className={`row user message${item.pending ? ' pending' : ''}${press.active ? ' touched' : ''}`} title={title} data-key={item.key} {...press.bind}>
       {quote && (
         <div className="reply-quote" title={quote.text}>
           <span className="reply-quote-author">回复{quote.author === '我' ? '自己' : ` ${quote.author}`}</span>

@@ -84,3 +84,42 @@ export function useSpringBox(ref: RefObject<HTMLElement | null>, target: Box | n
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target?.w, target?.h, target?.r, spring.duration, spring.bounce])
 }
+
+/**
+ * Runs a spring from 0 to 1 and calls `frame` with the progress each animation frame (it can pass
+ * 1 when the spring has bounce). Ends with `frame(1)`. Returns a function that stops it there.
+ */
+export function runSpring(spring: Spring, frame: (progress: number) => void, done?: () => void): () => void {
+  const stiffness = (2 * Math.PI / spring.duration) ** 2
+  const damping = (4 * Math.PI * (1 - spring.bounce)) / spring.duration
+  let x = 0
+  let v = 0
+  let last = performance.now()
+  let id = 0
+  let finished = false
+  const finish = () => {
+    if (finished) return
+    finished = true
+    cancelAnimationFrame(id)
+    frame(1)
+    done?.()
+  }
+  const tick = (now: number) => {
+    const dt = Math.min(Math.max(0, now - last) / 1000, 1 / 30)
+    last = Math.max(last, now)
+    const steps = Math.max(1, Math.ceil(dt / STEP))
+    const h = dt / steps
+    for (let i = 0; i < steps; i++) {
+      v += (-stiffness * (x - 1) - damping * v) * h
+      x += v * h
+    }
+    if (Math.abs(x - 1) < 0.001 && Math.abs(v) < 0.01) return finish()
+    frame(x)
+    id = requestAnimationFrame(tick)
+  }
+  frame(0)
+  id = requestAnimationFrame(tick)
+  return finish
+}
+
+export { reducedMotion }

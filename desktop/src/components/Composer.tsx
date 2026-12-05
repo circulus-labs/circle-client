@@ -7,6 +7,7 @@ import { formatSize } from '../format'
 import { ArrowUpIcon, PlusIcon, SmallCloseIcon, StopIcon, UploadIcon } from '../icons'
 import { useToast } from '../toasts'
 import { imeEnter } from '../ime'
+import { markLaunch } from '../launch'
 import { setReply, useReply, withQuote } from '../messages'
 
 interface Draft {
@@ -101,6 +102,8 @@ export function Composer({ running, canDrop, onStop }: { running: boolean; canDr
     const body = text.trim()
     const sending = drafts
     const replyingTo = reply
+    // The flight matches the message by its text, which carries the quote.
+    if (input.current) markLaunch(input.current, withQuote(body, replyingTo))
     setText('')
     setDrafts([])
     setReply(null)
