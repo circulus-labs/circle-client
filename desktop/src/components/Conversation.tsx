@@ -11,6 +11,7 @@ import type { TimelineItem } from '../bridge'
 import { ArrowDownIcon, Logo } from '../icons'
 import { takeLaunch } from '../launch'
 import { useVerbose } from '../prefs'
+import { useDeleted } from '../messages'
 import { reducedMotion, runSpring, type Spring } from '../spring'
 import { TimelineRow, type ItemContext } from './items'
 
@@ -41,7 +42,8 @@ export function Conversation({ items, hide, ctx, running, follow, dock }: {
 
   // Tool calls only in 详细模式: otherwise the island names the step the agent is on.
   const verbose = useVerbose()
-  const visible = items.filter(item => item.key !== hide && !(item.kind === 'tool' && (!verbose || item.name === 'ask_user_question')))
+  const deleted = useDeleted()
+  const visible = items.filter(item => item.key !== hide && !deleted.has(item.key) && !(item.kind === 'tool' && (!verbose || item.name === 'ask_user_question')))
 
   const toBottom = () => {
     const el = scroller.current
