@@ -8,6 +8,8 @@ import { CredentialDialog } from '../credentials'
 import { ClockIcon, GlobeIcon, MailIcon, SparkIcon, VaultIcon } from '../icons'
 import type { PanelId } from '../panels'
 import { imeEnter } from '../ime'
+import { plainText, splitQuote } from '../messages'
+import { MessageActions, ReactionBadge, useLongPress } from './MessageActions'
 
 type Item<K extends TimelineItem['kind']> = Extract<TimelineItem, { kind: K }>
 type CardItem = Item<'card'>
@@ -106,18 +108,32 @@ function Subagent({ item, title }: { item: Item<'subagent'>; title: string }) {
 
 function UserMessage({ item, ctx, title }: { item: Item<'user'>; ctx: ItemContext; title: string }) {
   const fromElsewhere = item.deviceId && ctx.binding && item.deviceId !== ctx.binding.device.id
+  const { quote, body } = splitQuote(item.text)
+  const press = useLongPress()
   return (
-    <div className={`row user${item.pending ? ' pending' : ''}`} title={title}>
+    <div className={`row user message${item.pending ? ' pending' : ''}${press.active ? ' touched' : ''}`} title={title} {...press.bind}>
+      {quote && (
+        <div className="reply-quote" title={quote.text}>
+          <span className="reply-quote-author">回复{quote.author === '我' ? '自己' : ` ${quote.author}`}</span>
+          <span className="reply-quote-text">{quote.text}</span>
+        </div>
+      )}
       {item.attachments?.length ? <SentAttachments list={item.attachments} onView={ctx.onView} /> : null}
-      {item.text && <div className="bubble">{item.text}</div>}
+      {body && (
+        <div className="bubble-line">
+          {!item.pending && <MessageActions itemKey={item.key} time={item.time} side="user" copy={body} reply={{ key: item.key, author: '我', text: body }} onDone={press.hide} />}
+          <div className="bubble">{body}</div>
+        </div>
+      )}
       {item.pending ? <div className="meta">{ctx.connected ? '发送中…' : '等连上后发送'}</div> : fromElsewhere ? <div className="meta">来自另一台设备</div> : null}
     </div>
   )
 }
 
 function AssistantMessage({ item, title }: { item: Item<'assistant'>; title: string }) {
+  const press = useLongPress()
   return (
-    <div className="row assistant" title={title}>
+    <div className={`row assistant message${press.active ? ' touched' : ''}`} title={title} {...press.bind}>
       {item.reasoning && (
         <details className="reasoning">
           <summary>思考过程</summary>
@@ -125,6 +141,12 @@ function AssistantMessage({ item, title }: { item: Item<'assistant'>; title: str
         </details>
       )}
       <div className="markdown" dangerouslySetInnerHTML={{ __html: markdown(item.text) }} />
+      {item.text.trim() && (
+        <div className="msg-foot">
+          <ReactionBadge itemKey={item.key} />
+          <MessageActions itemKey={item.key} time={item.time} side="assistant" copy={item.text} source={item.text} reply={{ key: item.key, author: 'Circle', text: plainText(item.text) }} onDone={press.hide} />
+        </div>
+      )}
     </div>
   )
 }

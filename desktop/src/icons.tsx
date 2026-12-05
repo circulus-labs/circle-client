@@ -335,3 +335,33 @@ export const SparkIcon = () => (
     <path d="M18.5 15.5c.3 1.7.8 2.2 2.5 2.5-1.7.3-2.2.8-2.5 2.5-.3-1.7-.8-2.2-2.5-2.5 1.7-.3 2.2-.8 2.5-2.5Z" />
   </svg>
 )
+
+/** Curved arrow back: reply to a message. */
+export const ReplyIcon = () => (
+  <svg viewBox="0 0 24 24" className="stroke-icon" width="18" height="18" aria-hidden="true">
+    <path d="M9.5 6 4 11.5 9.5 17M4.5 11.5H14a6 6 0 0 1 6 6V19" />
+  </svg>
+)
+
+export const CopyIcon = () => (
+  <svg viewBox="0 0 24 24" className="stroke-icon" width="18" height="18" aria-hidden="true">
+    <rect x="8.5" y="8.5" width="11" height="11" rx="2.5" />
+    <path d="M15.5 8.5V6.5A2 2 0 0 0 13.5 4.5h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2" />
+  </svg>
+)
+
+export const SmileIcon = () => (
+  <svg viewBox="0 0 24 24" className="stroke-icon" width="18" height="18" aria-hidden="true">
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M8.5 14.2a4.3 4.3 0 0 0 7 0" />
+    <circle cx="9.2" cy="10" r="0.6" fill="currentColor" />
+    <circle cx="14.8" cy="10" r="0.6" fill="currentColor" />
+  </svg>
+)
+
+/** Angle brackets: the raw text a message was written in. */
+export const SourceIcon = () => (
+  <svg viewBox="0 0 24 24" className="stroke-icon" width="18" height="18" aria-hidden="true">
+    <path d="m8.5 7.5-5 4.5 5 4.5M15.5 7.5l5 4.5-5 4.5M13.5 5l-3 14" />
+  </svg>
+)

@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type R
 import type { TimelineItem } from '../bridge'
 import { ArrowDownIcon, Logo } from '../icons'
 import { useVerbose } from '../prefs'
+import { useDeleted } from '../messages'
 import { TimelineRow, type ItemContext } from './items'
 
 const NEAR_BOTTOM = 120
@@ -86,7 +87,8 @@ export function Conversation({ items, hide, ctx, running, follow, dock }: {
 
   // Tool calls only in 详细模式: otherwise the island names the step the agent is on.
   const verbose = useVerbose()
-  const visible = items.filter(item => item.key !== hide && !(item.kind === 'tool' && (!verbose || item.name === 'ask_user_question')))
+  const deleted = useDeleted()
+  const visible = items.filter(item => item.key !== hide && !deleted.has(item.key) && !(item.kind === 'tool' && (!verbose || item.name === 'ask_user_question')))
   return (
     <div className="chat">
       <main id="scroller" ref={scroller} onScroll={onScroll} onPointerDown={closeKeyboard} style={{ paddingBottom: `calc(${dockHeight + 16}px + var(--tabbar-space, 0px))` }}>

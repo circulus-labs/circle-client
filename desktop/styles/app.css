@@ -4305,3 +4305,288 @@ body.scanning #root {
   object-fit: cover;
   background: #000;
 }
+
+/* ---------- message actions: reply, copy, react, ⋯ ---------- */
+
+.row.message {
+  position: relative;
+}
+.bubble-line {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  max-width: 100%;
+}
+.bubble-line .bubble {
+  max-width: 78%;
+}
+.msg-actions {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+.row.message:hover .msg-actions,
+.row.message.touched .msg-actions,
+.msg-actions.open,
+.msg-actions:focus-within {
+  opacity: 1;
+}
+button.icon.msg-action {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+}
+button.icon.msg-action:hover {
+  background: var(--surface-2);
+}
+button.icon.msg-action svg {
+  width: 18px;
+  height: 18px;
+}
+button.icon.msg-action svg:not(.stroke-icon) {
+  fill: currentColor;
+}
+.msg-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  margin: 2px 0 -10px -6px;
+}
+.reaction-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  margin-left: 6px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 15px;
+  line-height: 1;
+  box-shadow: var(--shadow);
+}
+.reaction-badge:hover {
+  background: var(--surface-2);
+}
+
+.msg-popup {
+  position: absolute;
+  top: calc(100% + 4px);
+  z-index: 20;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.14);
+}
+.msg-popup.up {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+.msg-actions.user .msg-popup {
+  right: 0;
+}
+.msg-actions.assistant .msg-popup {
+  left: 0;
+}
+.emoji-picker {
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 999px;
+}
+.emoji-picker button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 19px;
+  line-height: 1;
+  transition: transform 0.1s ease;
+}
+.emoji-picker button:hover {
+  background: var(--surface-2);
+  transform: scale(1.12);
+}
+.emoji-picker button.chosen {
+  background: var(--accent-soft);
+}
+.msg-menu {
+  min-width: 180px;
+  padding: 6px;
+  border-radius: 18px;
+}
+.msg-menu-time {
+  padding: 6px 10px 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.msg-menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 12px;
+  text-align: left;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.msg-menu button:hover,
+.msg-menu button:focus-visible {
+  background: var(--surface-2);
+  outline: none;
+}
+.msg-menu button.danger {
+  color: var(--danger);
+}
+
+/* The message a sent message replies to, above its bubble. */
+.reply-quote {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: min(78%, 520px);
+  margin-bottom: 4px;
+  padding: 6px 12px;
+  border-left: 3px solid var(--mark-light);
+  border-radius: 6px 14px 14px 6px;
+  background: var(--surface-2);
+  font-size: 13px;
+  color: var(--muted);
+}
+.reply-quote-author {
+  font-size: 12px;
+  font-weight: 600;
+}
+.reply-quote-text,
+.reply-preview-body {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* In the composer: what the next message will reply to. */
+.reply-preview {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 10px 10px 14px;
+  border-radius: 20px;
+  background: var(--composer-raised);
+}
+.reply-preview-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+}
+.reply-preview-label {
+  font-size: 12px;
+  color: var(--muted);
+}
+.reply-preview-close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--composer-bg);
+  color: var(--muted);
+}
+.reply-preview-close:hover {
+  color: var(--text);
+}
+.reply-preview-close svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+dialog.source-dialog {
+  width: min(720px, calc(100vw - 32px));
+  max-height: min(80vh, 760px);
+  padding: 16px;
+  border: none;
+  border-radius: 22px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-float);
+}
+dialog.source-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+dialog.source-dialog::backdrop {
+  background: rgb(0 0 0 / 0.3);
+}
+.source-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 600;
+}
+.source-head svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.source-text {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 12px 14px;
+  overflow: auto;
+  border-radius: 14px;
+  background: var(--code-bg);
+  font: 13px/1.55 ui-monospace, 'SF Mono', Menlo, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Touch: hover never fires, so the bar waits for a long press. */
+@media (hover: none) {
+  .row.message:hover:not(.touched) .msg-actions:not(.open) {
+    opacity: 0;
+  }
+  .msg-actions:not(.open) {
+    pointer-events: none;
+  }
+  .row.message.touched .msg-actions {
+    pointer-events: auto;
+  }
+  .row.message.touched .bubble,
+  .row.message.touched .markdown {
+    user-select: none;
+  }
+}
+.source-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 0;
+}
+.source-actions button {
+  flex: none;
+  width: auto;
+  padding: 8px 18px;
+}
