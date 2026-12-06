@@ -177,6 +177,14 @@ h1 {
   line-height: 1.18;
   letter-spacing: -0.02em;
 }
+.hero h1 .sub {
+  display: block;
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 0.5em;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
 .lead {
   max-width: 620px;
   margin: 22px 0 34px;
