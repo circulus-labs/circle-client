@@ -3,7 +3,7 @@
 // browserd and stay there; this page only ever gets their metadata back. The model never sees a
 // value: it can only ask the browser to type one, by its handle, on a site it is bound to.
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { api, cleanError, type SecretInfo, type SecretPolicy } from '../bridge'
+import { api, ask, cleanError, type SecretInfo, type SecretPolicy } from '../bridge'
 import { LoginFields, maskAccount, parseSites, siteLabel, type LoginDraft } from '../credentials'
 import { timeOf } from '../format'
 import { CheckIcon, ChevronIcon, GlobeIcon } from '../icons'
@@ -132,7 +132,7 @@ function Detail({ secret, onEdit, onChanged, onDeleted }: { secret: SecretInfo; 
   }
 
   const remove = async () => {
-    if (!confirm(`删除「${secret.name}」？agent 之后就不能再用它登录了。`)) return
+    if (!(await ask(`删除「${secret.name}」？agent 之后就不能再用它登录了。`))) return
     try {
       await api.deleteSecret(secret.id)
       onDeleted()
@@ -165,8 +165,9 @@ function Detail({ secret, onEdit, onChanged, onDeleted }: { secret: SecretInfo; 
         </div>
         <div className="vault-line">
           <span className="vault-key">密码</span>
+          {/* Nothing of the password, not even its length or last characters: always the same dots. */}
           <span className="vault-value dots" aria-label="已保存">
-            {secret.hint || '••••••••'}
+            ••••••••
           </span>
         </div>
         <div className="vault-line">

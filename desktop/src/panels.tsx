@@ -8,7 +8,7 @@ import type { ReactNode } from 'react'
 import type { Feature } from './bridge'
 import { PanelIcons } from './icons'
 
-export type PanelId = 'chat' | 'reminders' | 'papers' | 'browser'
+export type PanelId = 'chat' | 'feeds' | 'tasks' | 'reminders' | 'papers' | 'browser'
 
 export interface Panel {
   id: PanelId
@@ -24,13 +24,13 @@ export interface Panel {
 
 export const PANELS: Panel[] = [
   { id: 'chat', label: '对话', order: 0, icon: PanelIcons.chat, symbol: 'bubble.left' },
-  { id: 'reminders', label: '日程', order: 10, icon: PanelIcons.reminders, symbol: 'checkmark.square', feature: 'reminders' },
+  { id: 'feeds', label: '动态', order: 5, icon: PanelIcons.feeds, symbol: 'square.grid.2x2', feature: 'feeds' },
+  { id: 'tasks', label: '定时任务', order: 8, icon: PanelIcons.tasks, symbol: 'clock.arrow.circlepath', feature: 'tasks' },
+  { id: 'reminders', label: '目标', order: 10, icon: PanelIcons.reminders, symbol: 'checkmark.square', feature: 'reminders' },
   { id: 'papers', label: '文献', order: 20, icon: PanelIcons.papers, symbol: 'books.vertical', feature: 'papers' },
   { id: 'browser', label: '浏览器', order: 30, icon: PanelIcons.browser, symbol: 'globe', feature: 'browser' },
 ]
 
-/** The settings button that ends the switcher (a dialog, not a panel). */
-export const SETTINGS_TAB = { id: 'settings', label: '设置', symbol: 'slider.horizontal.3' } as const
 
 export function visiblePanels(features: readonly Feature[]): Panel[] {
   return PANELS.filter(p => !p.feature || features.includes(p.feature)).sort((a, b) => a.order - b.order)

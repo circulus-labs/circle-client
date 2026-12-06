@@ -1,21 +1,27 @@
-// The 日程 panel: the user's reminders, the same list the agent reads and writes. Shaped like
+// The 目标 panel: the user's own to-dos, the same list the agent reads and writes. Shaped like
 // Apple's Reminders: a round check per item, a due day or time under the title, grouped into
-// overdue / today / tomorrow / later / no date, completed ones folded away at the bottom.
+// overdue / today / tomorrow / later / no date, completed ones folded away at the bottom. At a
+// to-do's time Circle reminds the user; timed ones can repeat.
 //
 // Changes apply at once and roll back if the server refuses (see CircleClient.updateReminder).
 // A just-ticked item stays in place for a moment before it moves to 已完成, so a mis-click is
 // easy to undo.
+//
+// Reminders with a task are the agent's own work, not the user's: they are in 定时任务 (Tasks.tsx).
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent } from 'react'
-import { api, cleanError, type Reminder, type ReminderInput } from '../bridge'
+import { api, cleanError, type Reminder, type ReminderInput, type ReminderRepeat } from '../bridge'
 import { clockOf, dayKey, daysFromToday, dueLabel, isOverdue } from '../format'
-import { CalendarIcon, CheckIcon, ChevronIcon, ClockIcon, PlusIcon, TrashIcon } from '../icons'
+import { CalendarIcon, CheckIcon, ChevronIcon, ClockIcon, PlusIcon, RepeatIcon, TrashIcon } from '../icons'
 import { useToast } from '../toasts'
+import { imeEnter } from '../ime'
 
 /** How long a ticked item stays where it was. */
 const SETTLE_MS = 1500
 
+export const REPEAT_LABELS: Record<ReminderRepeat, string> = { daily: '每天', weekdays: '工作日', weekly: '每周', monthly: '每月' }
+
 /** Re-renders every minute so "today", "overdue" and times stay right. */
-function useMinute(): Date {
+export function useMinute(): Date {
   const [now, setNow] = useState(() => new Date())
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 30_000)
@@ -66,8 +72,9 @@ function group(reminders: Reminder[], settling: Set<string>, now: Date): { group
   return { groups: groups.filter(g => g.items.length > 0), done }
 }
 
-export function Reminders({ reminders, connected }: { reminders: Reminder[]; connected: boolean }) {
+export function Reminders({ reminders: all, connected }: { reminders: Reminder[]; connected: boolean }) {
   const toast = useToast()
+  const reminders = useMemo(() => all.filter(r => !r.task), [all])
   const now = useMinute()
   const [editing, setEditing] = useState<string | null>(null)
   const [showDone, setShowDone] = useState(false)
@@ -113,7 +120,7 @@ export function Reminders({ reminders, connected }: { reminders: Reminder[]; con
       <div className="panel-scroll">
         <div className="panel-body">
           <header className="panel-head">
-            <h1>日程</h1>
+            <h1>目标</h1>
             {openCount > 0 && <span className="panel-count">{openCount} 项未完成</span>}
           </header>
 
@@ -123,8 +130,8 @@ export function Reminders({ reminders, connected }: { reminders: Reminder[]; con
 
           {groups.length === 0 && done.length === 0 && (
             <div className="rem-empty">
-              <p>还没有提醒事项。</p>
-              <p className="muted">在上面添加，或者直接跟 Circle 说：“明天下午三点提醒我交作业”。</p>
+              <p>还没有目标。</p>
+              <p className="muted">在上面记下你要做的事，或者直接跟 Circle 说：“明天下午三点提醒我交作业”。设了时间的，到点 Circle 会提醒你。</p>
             </div>
           )}
           {groups.length === 0 && done.length > 0 && <p className="rem-all-done muted">都完成了。</p>}
@@ -185,12 +192,12 @@ export function Reminders({ reminders, connected }: { reminders: Reminder[]; con
 
 // ------------------------------------------------------------------ due fields
 
-interface DueDraft {
+export interface DueDraft {
   date: string
   time: string
 }
 
-const draftOf = (r?: Pick<Reminder, 'dueDate' | 'dueAt'>): DueDraft => {
+export const draftOf = (r?: Pick<Reminder, 'dueDate' | 'dueAt'>): DueDraft => {
   if (r?.dueAt !== undefined) {
     const at = new Date(r.dueAt)
     return { date: dayKey(at), time: clockOf(at) }
@@ -199,7 +206,7 @@ const draftOf = (r?: Pick<Reminder, 'dueDate' | 'dueAt'>): DueDraft => {
 }
 
 /** Date and time inputs → the API's fields. A time without a day means today. */
-function dueInput(draft: DueDraft): Pick<ReminderInput, 'dueDate' | 'dueAt'> {
+export function dueInput(draft: DueDraft): Pick<ReminderInput, 'dueDate' | 'dueAt'> {
   const date = draft.date || (draft.time ? dayKey(new Date()) : '')
   if (!date) return { dueDate: null, dueAt: null }
   if (!draft.time) return { dueDate: date }
@@ -219,18 +226,18 @@ const openPicker = (event: MouseEvent<HTMLLabelElement>) => {
   }
 }
 
-function DueFields({ draft, onChange, disabled }: { draft: DueDraft; onChange: (draft: DueDraft) => void; disabled?: boolean }) {
+export function DueFields({ draft, onChange, disabled, clearable = true, timeTitle = '时间（到点时 Circle 会提醒你）' }: { draft: DueDraft; onChange: (draft: DueDraft) => void; disabled?: boolean; clearable?: boolean; timeTitle?: string }) {
   return (
     <div className="rem-due-fields">
       <label className="rem-field" title="日期" onClick={openPicker}>
         <CalendarIcon />
         <input type="date" value={draft.date} disabled={disabled} onChange={e => onChange({ ...draft, date: e.target.value })} aria-label="日期" />
       </label>
-      <label className="rem-field" title="时间（到点时 Circle 会提醒你）" onClick={openPicker}>
+      <label className="rem-field" title={timeTitle} onClick={openPicker}>
         <ClockIcon />
         <input type="time" value={draft.time} disabled={disabled} onChange={e => onChange({ ...draft, time: e.target.value })} aria-label="时间" />
       </label>
-      {(draft.date || draft.time) && (
+      {clearable && (draft.date || draft.time) && (
         <button type="button" className="rem-clear" disabled={disabled} onClick={() => onChange({ date: '', time: '' })}>
           不设时间
         </button>
@@ -278,7 +285,7 @@ function NewReminder({ disabled, onAdd }: { disabled: boolean; onAdd: (input: Re
         </span>
         <input
           className="rem-new-title"
-          placeholder="添加提醒事项"
+          placeholder="添加目标"
           value={title}
           disabled={disabled || busy}
           maxLength={500}
@@ -290,7 +297,7 @@ function NewReminder({ disabled, onAdd }: { disabled: boolean; onAdd: (input: Re
               ;(e.target as HTMLInputElement).blur()
             }
           }}
-          aria-label="新提醒事项"
+          aria-label="新目标"
         />
         {title.trim() !== '' && (
           <button type="submit" className="primary rem-new-add" disabled={busy}>
@@ -303,7 +310,7 @@ function NewReminder({ disabled, onAdd }: { disabled: boolean; onAdd: (input: Re
   )
 }
 
-const withoutNulls = (input: ReminderInput): ReminderInput => Object.fromEntries(Object.entries(input).filter(([, v]) => v !== null)) as ReminderInput
+export const withoutNulls = (input: ReminderInput): ReminderInput => Object.fromEntries(Object.entries(input).filter(([, v]) => v !== null)) as ReminderInput
 
 // ------------------------------------------------------------------ one row
 
@@ -346,22 +353,46 @@ function ReminderRow({
       {editing ? (
         <ReminderEditor reminder={r} disabled={disabled} onClose={onClose} onSave={onSave} onDelete={onDelete} />
       ) : (
-        <button type="button" className="rem-body" onClick={onEdit} disabled={disabled} title={r.createdBy === 'agent' ? '由 Circle 添加 · 点击编辑' : '点击编辑'}>
-          <span className="rem-title">{r.title}</span>
-          {(due || r.notes) && (
-            <span className="rem-meta">
-              {due && (
-                <span className="rem-due" data-overdue={overdue || undefined}>
-                  {r.dueAt !== undefined ? <ClockIcon /> : <CalendarIcon />}
-                  {due}
-                </span>
-              )}
-              {r.notes && <span className="rem-notes">{r.notes}</span>}
-            </span>
-          )}
-        </button>
+        <>
+          <button type="button" className="rem-body" onClick={onEdit} disabled={disabled} title={r.createdBy === 'agent' ? '由 Circle 添加 · 点击编辑' : '点击编辑'}>
+            <span className="rem-title">{r.title}</span>
+            {(due || r.notes || r.repeat) && (
+              <span className="rem-meta">
+                {due && (
+                  <span className="rem-due" data-overdue={(overdue && !r.repeat) || undefined}>
+                    {r.dueAt !== undefined ? <ClockIcon /> : <CalendarIcon />}
+                    {due}
+                  </span>
+                )}
+                {r.repeat && (
+                  <span className="rem-repeat">
+                    <RepeatIcon />
+                    {REPEAT_LABELS[r.repeat]}
+                  </span>
+                )}
+                {r.notes && <span className="rem-notes">{r.notes}</span>}
+              </span>
+            )}
+          </button>
+        </>
       )}
     </li>
+  )
+}
+
+export function RepeatField({ value, timed, disabled, onChange }: { value: ReminderRepeat | ''; timed: boolean; disabled?: boolean; onChange: (value: ReminderRepeat | '') => void }) {
+  return (
+    <label className="rem-field rem-repeat-field" title={timed ? '按这个时间重复' : '先设一个具体时间'}>
+      <RepeatIcon />
+      <select value={timed ? value : ''} disabled={disabled || !timed} onChange={e => onChange(e.target.value as ReminderRepeat | '')} aria-label="重复">
+        <option value="">不重复</option>
+        {(Object.keys(REPEAT_LABELS) as ReminderRepeat[]).map(key => (
+          <option key={key} value={key}>
+            {REPEAT_LABELS[key]}
+          </option>
+        ))}
+      </select>
+    </label>
   )
 }
 
@@ -381,8 +412,10 @@ function ReminderEditor({
   const [title, setTitle] = useState(r.title)
   const [notes, setNotes] = useState(r.notes ?? '')
   const [due, setDue] = useState<DueDraft>(() => draftOf(r))
+  const [repeat, setRepeat] = useState<ReminderRepeat | ''>(r.repeat ?? '')
   const [busy, setBusy] = useState(false)
   const box = useRef<HTMLDivElement>(null)
+  const timed = due.time !== ''
 
   /** Only the fields that changed. */
   const patch = (): ReminderInput => {
@@ -391,6 +424,8 @@ function ReminderEditor({
     if (notes.trim() !== (r.notes ?? '')) next.notes = notes.trim() || null
     const before = draftOf(r)
     if (due.date !== before.date || due.time !== before.time) Object.assign(next, dueInput(due))
+    const nextRepeat = timed ? repeat : ''
+    if (nextRepeat !== (r.repeat ?? '')) next.repeat = nextRepeat || null
     return next
   }
 
@@ -414,7 +449,7 @@ function ReminderEditor({
     if (event.key === 'Escape') {
       event.stopPropagation()
       onClose()
-    } else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey || (event.target as HTMLElement).tagName === 'INPUT')) {
+    } else if (event.key === 'Enter' && !imeEnter(event.nativeEvent) && (event.metaKey || event.ctrlKey || (event.target as HTMLElement).tagName === 'INPUT')) {
       event.preventDefault()
       void save()
     }
@@ -425,6 +460,9 @@ function ReminderEditor({
       <input className="rem-edit-title" value={title} autoFocus maxLength={500} disabled={busy} onChange={e => setTitle(e.target.value)} aria-label="标题" />
       <textarea className="rem-edit-notes" value={notes} placeholder="备注" rows={Math.min(6, Math.max(1, notes.split('\n').length))} maxLength={4000} disabled={busy} onChange={e => setNotes(e.target.value)} aria-label="备注" />
       <DueFields draft={due} onChange={setDue} disabled={busy || disabled} />
+      <div className="rem-task-fields">
+        <RepeatField value={repeat} timed={timed} disabled={busy || disabled} onChange={setRepeat} />
+      </div>
       <div className="rem-edit-actions">
         <button type="button" className="icon rem-delete" aria-label="删除" title="删除" disabled={busy || disabled} onClick={remove}>
           <TrashIcon />

@@ -1,12 +1,15 @@
 // One component per timeline item kind. They only draw; answers go out through `onAnswer`.
 import { useState } from 'react'
-import type { CredentialCard as CredentialCardData, QuestionCard as QuestionCardData } from '@circle/client-core'
+import type { BrowserCard as BrowserCardData, CredentialCard as CredentialCardData, QuestionCard as QuestionCardData } from '@circle/client-core'
 import type { Attachment, Binding, CardResponse, TimelineItem } from '../bridge'
 import { SentAttachments } from '../attachments'
 import { argsText, dueLabel, EMAIL_TOOLS, emailFields, markdown, noticeText, parseArgs, timeOf, toolLabel, toolSummary, type Args } from '../format'
 import { CredentialDialog } from '../credentials'
-import { ClockIcon, VaultIcon } from '../icons'
+import { ClockIcon, GlobeIcon, MailIcon, SparkIcon, VaultIcon } from '../icons'
 import type { PanelId } from '../panels'
+import { imeEnter } from '../ime'
+import { plainText, splitQuote } from '../messages'
+import { MessageActions, ReactionBadge, useLongPress } from './MessageActions'
 
 type Item<K extends TimelineItem['kind']> = Extract<TimelineItem, { kind: K }>
 type CardItem = Item<'card'>
@@ -17,7 +20,7 @@ export interface ItemContext {
   connected: boolean
   onAnswer: Answer
   onView: (attachment: Attachment) => void
-  /** Opens a sidebar panel, e.g. 日程 from a reminder that came due. */
+  /** Opens a sidebar panel, e.g. 目标 from a to-do that came due. */
   onOpenPanel: (id: PanelId) => void
 }
 
@@ -30,21 +33,39 @@ export function TimelineRow({ item, ctx }: { item: TimelineItem; ctx: ItemContex
       return <AssistantMessage item={item} title={title} />
     case 'tool':
       // The card right after it is the visible form of these calls.
-      return item.name === 'ask_user_question' || item.name === 'secrets_request' ? null : <ToolCall item={item} title={title} />
+      // A subagent's own row (below) shows its work better than the call that started it.
+      return HIDDEN_TOOLS.has(item.name) ? null : <ToolCall item={item} title={title} />
     case 'card':
       if (item.card.kind === 'approval') return <ApprovalCard item={item} ctx={ctx} title={title} />
       if (item.card.kind === 'credential') return <CredentialCard item={item} ctx={ctx} title={title} />
+      if (item.card.kind === 'browser') return <BrowserCard item={item} ctx={ctx} title={title} />
       return <QuestionCard item={item} ctx={ctx} title={title} />
     case 'reminder':
       return (
-        <button type="button" className="row reminder-due" title={`${title} · 在日程里查看`} onClick={() => ctx.onOpenPanel('reminders')}>
-          <ClockIcon />
+        <button type="button" className="row reminder-due" data-task={item.reminder.task ? true : undefined} title={`${title} · 在${item.reminder.task ? '定时任务' : '目标'}里查看`} onClick={() => ctx.onOpenPanel(item.reminder.task ? 'tasks' : 'reminders')}>
+          {item.reminder.task ? <SparkIcon /> : <ClockIcon />}
           <span>
-            提醒到点：<strong>{item.reminder.title}</strong>
+            {item.reminder.task ? '定时任务开始：' : '提醒到点：'}
+            <strong>{item.reminder.title}</strong>
             {item.reminder.dueAt !== undefined && <span className="muted"> · {dueLabel(item.reminder)}</span>}
           </span>
         </button>
       )
+    case 'mail': {
+      const [first, ...rest] = item.alerts
+      const list = item.alerts.map(a => `${a.subject} — ${a.from}`).join('\n')
+      return (
+        <div className="row reminder-due mail-alert" title={`${title}\n${list}`}>
+          <MailIcon />
+          <span>
+            新邮件值得看：<strong>{first?.subject ?? ''}</strong>
+            {rest.length > 0 && <span className="muted"> 等 {item.alerts.length} 封</span>}
+          </span>
+        </div>
+      )
+    }
+    case 'subagent':
+      return <Subagent item={item} title={title} />
     case 'notice':
       return (
         <div className={`row notice ${item.level === 'info' ? '' : item.level === 'error' ? 'error' : 'warn'}`} title={title}>
@@ -56,20 +77,63 @@ export function TimelineRow({ item, ctx }: { item: TimelineItem; ctx: ItemContex
   }
 }
 
+const HIDDEN_TOOLS = new Set(['ask_user_question', 'secrets_request', 'subagent', 'subagent_fork'])
+
+const SUBAGENT_STATUS: Record<Item<'subagent'>['status'], string> = {
+  running: '后台进行中…',
+  completed: '已完成',
+  error: '出错了',
+  aborted: '已中止',
+  other: '已结束',
+}
+
+/** Work the agent sent to the background: the conversation goes on while it runs, and the agent reports when it ends. */
+function Subagent({ item, title }: { item: Item<'subagent'>; title: string }) {
+  const [open, setOpen] = useState(false)
+  const minutes = item.endedAt ? Math.round((item.endedAt - item.time) / 60_000) : 0
+  return (
+    <div className="row subagent" data-status={item.status} title={title}>
+      <button type="button" className="subagent-head" aria-expanded={item.summary ? open : undefined} disabled={!item.summary} onClick={() => setOpen(o => !o)}>
+        <SparkIcon />
+        <span className="subagent-desc">{item.description ?? '后台任务'}</span>
+        <span className="subagent-status">
+          {SUBAGENT_STATUS[item.status]}
+          {item.endedAt && minutes > 0 ? ` · ${minutes} 分钟` : ''}
+        </span>
+      </button>
+      {open && item.summary && <div className="subagent-summary">{item.summary}</div>}
+    </div>
+  )
+}
+
 function UserMessage({ item, ctx, title }: { item: Item<'user'>; ctx: ItemContext; title: string }) {
   const fromElsewhere = item.deviceId && ctx.binding && item.deviceId !== ctx.binding.device.id
+  const { quote, body } = splitQuote(item.text)
+  const press = useLongPress()
   return (
-    <div className={`row user${item.pending ? ' pending' : ''}`} title={title}>
+    <div className={`row user message${item.pending ? ' pending' : ''}${press.active ? ' touched' : ''}`} title={title} data-key={item.key} {...press.bind}>
+      {quote && (
+        <div className="reply-quote" title={quote.text}>
+          <span className="reply-quote-author">回复{quote.author === '我' ? '自己' : ` ${quote.author}`}</span>
+          <span className="reply-quote-text">{quote.text}</span>
+        </div>
+      )}
       {item.attachments?.length ? <SentAttachments list={item.attachments} onView={ctx.onView} /> : null}
-      {item.text && <div className="bubble">{item.text}</div>}
+      {body && (
+        <div className="bubble-line">
+          {!item.pending && <MessageActions itemKey={item.key} time={item.time} side="user" copy={body} reply={{ key: item.key, author: '我', text: body }} onDone={press.hide} />}
+          <div className="bubble">{body}</div>
+        </div>
+      )}
       {item.pending ? <div className="meta">{ctx.connected ? '发送中…' : '等连上后发送'}</div> : fromElsewhere ? <div className="meta">来自另一台设备</div> : null}
     </div>
   )
 }
 
 function AssistantMessage({ item, title }: { item: Item<'assistant'>; title: string }) {
+  const press = useLongPress()
   return (
-    <div className="row assistant" title={title}>
+    <div className={`row assistant message${press.active ? ' touched' : ''}`} title={title} {...press.bind}>
       {item.reasoning && (
         <details className="reasoning">
           <summary>思考过程</summary>
@@ -77,6 +141,12 @@ function AssistantMessage({ item, title }: { item: Item<'assistant'>; title: str
         </details>
       )}
       <div className="markdown" dangerouslySetInnerHTML={{ __html: markdown(item.text) }} />
+      {item.text.trim() && (
+        <div className="msg-foot">
+          <ReactionBadge itemKey={item.key} />
+          <MessageActions itemKey={item.key} time={item.time} side="assistant" copy={item.text} source={item.text} reply={{ key: item.key, author: 'Circle', text: plainText(item.text) }} onDone={press.hide} />
+        </div>
+      )}
     </div>
   )
 }
@@ -112,7 +182,9 @@ function CardShell({ item, title, extraClass, binding, children }: { item: CardI
           ? '已拒绝'
           : r === 'allow'
             ? '已允许'
-            : item.response?.action === 'provided'
+            : r === 'done'
+              ? '已完成'
+              : item.response?.action === 'provided'
               ? item.response.saved
                 ? '已填写并保存'
                 : '已填写（仅这次）'
@@ -184,7 +256,7 @@ function QuestionCard({ item, ctx, title }: { item: CardItem; ctx: ItemContext; 
                   value={customs[index]}
                   onChange={event => setCustoms(customs.map((c, i) => (i === index ? event.target.value : c)))}
                   onKeyDown={event => {
-                    if (event.key === 'Enter' && !event.nativeEvent.isComposing && ready()) send()
+                    if (event.key === 'Enter' && !imeEnter(event.nativeEvent) && ready()) send()
                   }}
                 />
               ) : (
@@ -257,6 +329,48 @@ function ApprovalCard({ item, ctx, title }: { item: CardItem; ctx: ItemContext; 
 }
 
 /** The agent needs a login the user has not saved: 填写 opens a dialog; the login never enters the conversation. */
+/** The agent hands its browser to the user for something only they can do (a captcha, a phone check). */
+function BrowserCard({ item, ctx, title }: { item: CardItem; ctx: ItemContext; title: string }) {
+  const card = item.card as BrowserCardData
+  let host: string | undefined
+  try {
+    host = card.url ? new URL(card.url).host : undefined
+  } catch {
+    host = undefined
+  }
+  return (
+    <div className="row" title={title}>
+      <CardShell item={item} title="需要你在浏览器里操作" extraClass="credential" binding={ctx.binding}>
+        <div className="credential-summary">
+          <span className="vault-tile">
+            <GlobeIcon />
+          </span>
+          <div className="credential-text">
+            <div className="credential-name">{card.reason}</div>
+            {host && <div className="credential-site">{host}</div>}
+          </div>
+        </div>
+        {item.status === 'open' && (
+          <>
+            <div className="approval-reason">打开浏览器，点击画面接管；做完后点「完成」或「交还给 Circle」，它会接着做。</div>
+            <div className="card-actions">
+              <button type="button" className="ghost" onClick={() => ctx.onAnswer(card.id, { action: 'cancel' })}>
+                跳过
+              </button>
+              <button type="button" className="ghost" disabled={!ctx.connected} onClick={() => ctx.onOpenPanel('browser')}>
+                打开浏览器
+              </button>
+              <button type="button" className="primary" disabled={!ctx.connected} onClick={() => ctx.onAnswer(card.id, { action: 'done' })}>
+                完成
+              </button>
+            </div>
+          </>
+        )}
+      </CardShell>
+    </div>
+  )
+}
+
 function CredentialCard({ item, ctx, title }: { item: CardItem; ctx: ItemContext; title: string }) {
   const card = item.card as CredentialCardData
   const [filling, setFilling] = useState(false)

@@ -64,6 +64,13 @@ export const BackIcon = () => (
   </svg>
 )
 
+/** Two lines: opens the drawer on phones. */
+export const MenuIcon = () => (
+  <svg viewBox="0 0 24 24" className="stroke-icon" width="22" height="22" aria-hidden="true">
+    <path d="M4.5 9h15M4.5 15h15" />
+  </svg>
+)
+
 export const MoreIcon = () => (
   <svg viewBox="0 0 24 24" aria-hidden="true">
     <circle cx="5" cy="12" r="1.6" />
@@ -118,6 +125,12 @@ export const NavIcons = {
       <path d="m11.3 11.7 8.2-8.2M16.5 6.5l2.5 2.5M14 9l2 2" />
     </svg>
   ),
+  browser: (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="2.5" y="4" width="19" height="16" rx="2.5" />
+      <path d="M2.5 8.5h19M6 6.25h.01M8.5 6.25h.01" />
+    </svg>
+  ),
   devices: (
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <rect x="2.5" y="4.5" width="14" height="10" rx="1.5" />
@@ -137,10 +150,13 @@ export const NavIcons = {
 export const ConnectorIcon = ({ id }: { id: string }) => (
   <span className="conn-icon">
     {id === 'gmail' ? (
-      <svg viewBox="0 0 32 32" aria-hidden="true">
-        <rect x="3" y="6.5" width="26" height="19" rx="3.5" fill="#dbe7fb" />
-        <path d="M4.8 9.2 16 17.4 27.2 9.2" fill="none" stroke="#c5221f" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-        <rect x="3" y="6.5" width="26" height="19" rx="3.5" fill="none" stroke="#5f6368" strokeWidth="1.5" />
+      // Google's Gmail logo (2020), used as-is to say "connects to Gmail", per Google's brand rules.
+      <svg viewBox="-12 -44 280 280" aria-hidden="true">
+        <path fill="#4285F4" d="M58.182 192.05V93.14L27.507 65.077 0 49.504v125.091c0 9.658 7.825 17.455 17.455 17.455h40.727Z" />
+        <path fill="#34A853" d="M197.818 192.05h40.727c9.659 0 17.455-7.826 17.455-17.455V49.505l-31.156 17.837-27.026 25.798v98.91Z" />
+        <path fill="#EA4335" d="m58.182 93.14-4.174-38.647 4.174-36.989L128 69.868l69.818-52.364 4.669 34.992-4.669 40.644L128 145.504z" />
+        <path fill="#FBBC04" d="M197.818 17.504V93.14L256 49.504V26.231c0-21.585-24.64-33.89-41.89-20.945l-16.292 12.218Z" />
+        <path fill="#C5221F" d="M0 49.504l26.759 20.07L58.182 93.14V17.504L41.89 5.286C24.61-7.66 0 4.646 0 26.23v23.273Z" />
       </svg>
     ) : (
       <svg viewBox="0 0 32 32" aria-hidden="true">
@@ -174,11 +190,26 @@ export const PanelIcons = {
       <path d="m8 12.2 2.7 2.7L16 9.4" />
     </svg>
   ),
+  tasks: (
+    <svg viewBox="0 0 24 24" className="stroke-icon" aria-hidden="true">
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7.5V12l3 2" />
+      <path d="M17.5 3.5 20.5 6.5" />
+    </svg>
+  ),
   papers: (
     <svg viewBox="0 0 24 24" className="stroke-icon" aria-hidden="true">
       <path d="M5 4.5h9.5L19 9v10.5H5z" />
       <path d="M14.5 4.5V9H19" />
       <path d="M8.5 13h7M8.5 16.5h4.5" />
+    </svg>
+  ),
+  feeds: (
+    <svg viewBox="0 0 24 24" className="stroke-icon" aria-hidden="true">
+      <rect x="3.5" y="3.5" width="7.5" height="10" rx="2" />
+      <rect x="13" y="3.5" width="7.5" height="6" rx="2" />
+      <rect x="3.5" y="15.5" width="7.5" height="5" rx="2" />
+      <rect x="13" y="11.5" width="7.5" height="9" rx="2" />
     </svg>
   ),
   browser: (
@@ -206,6 +237,13 @@ export const ClockIcon = () => (
   <svg viewBox="0 0 24 24" className="stroke-icon" width="14" height="14" aria-hidden="true">
     <circle cx="12" cy="12" r="8.5" />
     <path d="M12 7.5V12l3 2" />
+  </svg>
+)
+
+export const MailIcon = () => (
+  <svg viewBox="0 0 24 24" className="stroke-icon" width="14" height="14" aria-hidden="true">
+    <rect x="3.5" y="5.5" width="17" height="13" rx="2.5" />
+    <path d="m4.5 7 7.5 6 7.5-6" />
   </svg>
 )
 
@@ -249,5 +287,81 @@ export const EyeIcon = ({ off = false }: { off?: boolean }) => (
     <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
     <circle cx="12" cy="12" r="3" />
     {off && <path d="M4 4l16 16" />}
+  </svg>
+)
+
+export const HeartIcon = ({ filled = false }: { filled?: boolean }) => (
+  <svg viewBox="0 0 24 24" className="stroke-icon" width="16" height="16" aria-hidden="true">
+    <path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10Z" fill={filled ? 'currentColor' : 'none'} />
+  </svg>
+)
+
+export const RefreshIcon = () => (
+  <svg viewBox="0 0 24 24" className="stroke-icon" width="16" height="16" aria-hidden="true">
+    <path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4" />
+  </svg>
+)
+
+export const DiscussIcon = () => (
+  <svg viewBox="0 0 24 24" className="stroke-icon" width="16" height="16" aria-hidden="true">
+    <path d="M12 4.5c4.4 0 8 2.9 8 6.5s-3.6 6.5-8 6.5c-.9 0-1.7-.1-2.5-.3L5 19l.9-3.2C4.7 14.6 4 12.9 4 11c0-3.6 3.6-6.5 8-6.5Z" />
+  </svg>
+)
+
+export const HideIcon = () => (
+  <svg viewBox="0 0 24 24" className="stroke-icon" width="16" height="16" aria-hidden="true">
+    <path d="M4 12s3-5.5 8-5.5S20 12 20 12s-3 5.5-8 5.5S4 12 4 12Z" />
+    <circle cx="12" cy="12" r="2.3" />
+    <path d="m5 19 14-14" />
+  </svg>
+)
+
+export const PlayIcon = () => (
+  <svg viewBox="0 0 24 24" className="stroke-icon" width="14" height="14" aria-hidden="true">
+    <path d="M8 5.5v13l10.5-6.5z" />
+  </svg>
+)
+
+export const RepeatIcon = () => (
+  <svg viewBox="0 0 24 24" className="stroke-icon" width="14" height="14" aria-hidden="true">
+    <path d="M4.5 11V9.5a3 3 0 0 1 3-3h11M15.5 3.5l3 3-3 3M19.5 13v1.5a3 3 0 0 1-3 3h-11M8.5 20.5l-3-3 3-3" />
+  </svg>
+)
+
+/** Four-point spark: something the agent does by itself (a scheduled task, a subagent). */
+export const SparkIcon = () => (
+  <svg viewBox="0 0 24 24" className="stroke-icon" width="14" height="14" aria-hidden="true">
+    <path d="M12 3.5c.6 4.3 2.2 5.9 6.5 6.5-4.3.6-5.9 2.2-6.5 6.5-.6-4.3-2.2-5.9-6.5-6.5 4.3-.6 5.9-2.2 6.5-6.5Z" />
+    <path d="M18.5 15.5c.3 1.7.8 2.2 2.5 2.5-1.7.3-2.2.8-2.5 2.5-.3-1.7-.8-2.2-2.5-2.5 1.7-.3 2.2-.8 2.5-2.5Z" />
+  </svg>
+)
+
+/** Curved arrow back: reply to a message. */
+export const ReplyIcon = () => (
+  <svg viewBox="0 0 24 24" className="stroke-icon" width="18" height="18" aria-hidden="true">
+    <path d="M9.5 6 4 11.5 9.5 17M4.5 11.5H14a6 6 0 0 1 6 6V19" />
+  </svg>
+)
+
+export const CopyIcon = () => (
+  <svg viewBox="0 0 24 24" className="stroke-icon" width="18" height="18" aria-hidden="true">
+    <rect x="8.5" y="8.5" width="11" height="11" rx="2.5" />
+    <path d="M15.5 8.5V6.5A2 2 0 0 0 13.5 4.5h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2" />
+  </svg>
+)
+
+export const SmileIcon = () => (
+  <svg viewBox="0 0 24 24" className="stroke-icon" width="18" height="18" aria-hidden="true">
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M8.5 14.2a4.3 4.3 0 0 0 7 0" />
+    <circle cx="9.2" cy="10" r="0.6" fill="currentColor" />
+    <circle cx="14.8" cy="10" r="0.6" fill="currentColor" />
+  </svg>
+)
+
+/** Angle brackets: the raw text a message was written in. */
+export const SourceIcon = () => (
+  <svg viewBox="0 0 24 24" className="stroke-icon" width="18" height="18" aria-hidden="true">
+    <path d="m8.5 7.5-5 4.5 5 4.5M15.5 7.5l5 4.5-5 4.5M13.5 5l-3 14" />
   </svg>
 )

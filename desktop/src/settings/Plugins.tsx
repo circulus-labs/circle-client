@@ -1,17 +1,17 @@
-// Plugins pane: the agent's Circle plugins (文献, 日程 …). Each can be turned off, and each of its
+// Plugins pane: the agent's Circle plugins (文献, 目标和定时任务 …). Each can be turned off, and each of its
 // tools set to 允许 / 先问我 / 不允许, the same way as a connector's (see Connectors.tsx). The
 // list opens one plugin's page, like the connectors pane.
 //
 // A plugin's page also has its API keys for outside services (文献: OpenAlex, Semantic Scholar),
 // handled like a model provider's key on the 模型 page: write-only, stored in the agent's container.
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { api, cleanError, type PluginInfo, type PluginKey, type ToolPolicy } from '../bridge'
+import { api, ask, cleanError, type PluginInfo, type PluginKey, type ToolPolicy } from '../bridge'
 import { PanelIcons } from '../icons'
 import { useToast } from '../toasts'
 import { ToolPermissions, type ConnectorsHead } from './Connectors'
 
 /** A plugin that is also a panel uses the panel's icon. */
-const ICONS: Record<string, ReactNode> = { papers: PanelIcons.papers, reminders: PanelIcons.reminders }
+const ICONS: Record<string, ReactNode> = { papers: PanelIcons.papers, reminders: PanelIcons.reminders, feeds: PanelIcons.feeds }
 
 export function Plugins({ active, onHead }: { active: boolean; onHead: (head: ConnectorsHead | null) => void }) {
   const toast = useToast()
@@ -130,7 +130,7 @@ function PluginKeys({ plugin, onChanged }: { plugin: PluginInfo; onChanged: (upd
       onChanged(await api.setPluginKey(plugin.id, key.name, value))
       setEditing(null)
       setValue('')
-      toast('info', '已保存。key 存在 agent 的容器里，服务器和这台设备都不保留；下次搜索就会用上。')
+      toast('info', '已保存。key 只存在 agent 那里，中继和这台设备都不保留；下次搜索就会用上。')
     } catch (error) {
       toast('error', cleanError(error))
     }
@@ -138,7 +138,7 @@ function PluginKeys({ plugin, onChanged }: { plugin: PluginInfo; onChanged: (upd
   }
 
   const remove = async (key: PluginKey) => {
-    if (!confirm(`删除 ${key.title} 的 key？`)) return
+    if (!(await ask(`删除 ${key.title} 的 key？`))) return
     try {
       const updated = await api.deletePluginKey(plugin.id, key.name)
       onChanged(updated)
@@ -222,7 +222,7 @@ function PluginIcon({ id }: { id: string }) {
 }
 
 /** An on/off switch (a checkbox styled as one, so keyboards and screen readers get a real control). */
-function Switch({ label, on, onChange }: { label: string; on: boolean; onChange: (on: boolean) => Promise<void> }) {
+export function Switch({ label, on, onChange }: { label: string; on: boolean; onChange: (on: boolean) => Promise<void> }) {
   const [saving, setSaving] = useState(false)
   return (
     <label className="switch" title={on ? '关闭' : '打开'}>

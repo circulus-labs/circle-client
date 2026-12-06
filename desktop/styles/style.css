@@ -250,6 +250,9 @@ main {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  /* Room for a scrollbar on both sides, so the column stays centered on the same axis as the
+     composer below it (the dock has no scrollbar). Overlay scrollbars take no room at all. */
+  scrollbar-gutter: stable both-edges;
   padding: 24px 16px 12px;
 }
 .conversation,
@@ -657,8 +660,10 @@ dialog input:not([type='checkbox']) {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  /* A little wider than the message column (760px), so the text inside, past the + button,
+     starts near where the messages do; on narrow screens both take the full width. */
   width: calc(100% - 32px);
-  max-width: 760px;
+  max-width: 808px;
   margin: 0 auto;
   padding: 8px;
   border: none;

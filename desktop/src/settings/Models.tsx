@@ -4,7 +4,7 @@
 // the same ones and a change from elsewhere refreshes this pane.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { CUSTOM_PROVIDER_APIS, customKeyName, parseCustomProvider } from '@circle/client-core'
-import { api, cleanError, type CustomProvider, type ModelInfo, type ModelsResponse, type ProviderInfo, type ReasoningEffort, type SettingsResponse } from '../bridge'
+import { api, ask, tell, cleanError, type CustomProvider, type ModelInfo, type ModelsResponse, type ProviderInfo, type ReasoningEffort, type SettingsResponse } from '../bridge'
 import { useToast } from '../toasts'
 
 const EFFORT_LABELS: Record<ReasoningEffort, string> = {
@@ -85,6 +85,7 @@ export function Models({ active }: { active: boolean }) {
       {settings.agent.connected && !settings.agent.supported && <div className="conn-notice">agent 的镜像版本较旧，还不能在这里设置 API key 和自定义端点。请更新 circle-agent。</div>}
       {settings.lastError && <div className="conn-notice warn">上次切换没有成功，已回到之前的模型：{settings.lastError}</div>}
       <ModelPicker settings={settings} catalog={catalog} onSave={save} />
+      <Compaction settings={settings} catalog={catalog} onSave={save} />
       <Keys settings={settings} catalog={catalog} onChanged={load} />
       <Endpoints settings={settings} onSave={save} />
     </section>
@@ -222,6 +223,52 @@ function ModelPicker({ settings, catalog, onSave }: { settings: SettingsResponse
   )
 }
 
+// ---------------------------------------------------------------------------- compaction
+
+type CompactAt = NonNullable<SettingsResponse['compactAt']>
+const COMPACT_POINTS: CompactAt[] = [300_000, 400_000, 500_000, 1_000_000]
+
+/**
+ * When a long conversation is summarised to make room. Earlier means cheaper, faster turns (and
+ * scheduled tasks in subagents stay small); later keeps more of the conversation word for word.
+ */
+function Compaction({ settings, catalog, onSave }: { settings: SettingsResponse; catalog: ModelsResponse | null; onSave: (patch: { compactAt: CompactAt | null }, done: string) => Promise<boolean> }) {
+  const [saving, setSaving] = useState(false)
+  const value = settings.compactAt ?? ''
+  const { provider, model } = split(settings.model)
+  const window = catalog?.providers.find(p => p.id === provider)?.models.find(m => m.id === model)?.contextWindow
+
+  const pick = async (next: string) => {
+    setSaving(true)
+    const at = next === '' ? null : (Number(next) as CompactAt)
+    await onSave({ compactAt: at }, at === null ? '上下文压缩已恢复默认，agent 会在空闲时重启生效' : `上下文到 ${tokens(at)} 时压缩，agent 会在空闲时重启生效`)
+    setSaving(false)
+  }
+
+  return (
+    <>
+      <h4>上下文压缩</h4>
+      <div className="group">
+        <label className="row-item">
+          <span className="label">压缩时机</span>
+          <select className="policy wide" value={value} disabled={saving} onChange={e => void pick(e.target.value)}>
+            <option value="">默认（模型窗口的 80%{window ? `，约 ${tokens(Math.floor(window * 0.8))}` : ''}）</option>
+            {COMPACT_POINTS.map(at => (
+              <option key={at} value={at}>
+                到 {tokens(at)} token 时压缩
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <p className="field-hint">
+        对话越过这个长度时，较早的部分会被总结成一段摘要，最近的对话原样保留。压得早，每轮更快更省、子任务也不容易撑满；压得晚，记得的原话更多。
+        {settings.compactAt && window && settings.compactAt >= window * 0.9 ? ` 当前模型的窗口是 ${tokens(window)}，会在装满之前就压缩。` : ''}
+      </p>
+    </>
+  )
+}
+
 // ---------------------------------------------------------------------------- keys
 
 function Keys({ settings, catalog, onChanged }: { settings: SettingsResponse; catalog: ModelsResponse | null; onChanged: () => Promise<void> }) {
@@ -246,7 +293,7 @@ function Keys({ settings, catalog, onChanged }: { settings: SettingsResponse; ca
       await api.setCredential(name, value)
       setEditing(null)
       setValue('')
-      toast('info', '已保存。key 存在 agent 的容器里，服务器和这台设备都不保留。')
+      toast('info', '已保存。key 只存在 agent 那里，中继和这台设备都不保留。')
       await onChanged()
     } catch (error) {
       toast('error', cleanError(error))
@@ -255,7 +302,7 @@ function Keys({ settings, catalog, onChanged }: { settings: SettingsResponse; ca
   }
 
   const remove = async (p: ProviderInfo & { keyName: string }) => {
-    if (!confirm(`删除 ${p.name} 的 API key？之后用它的模型会报错，直到重新设置。`)) return
+    if (!(await ask(`删除 ${p.name} 的 API key？之后用它的模型会报错，直到重新设置。`))) return
     try {
       const status = await api.deleteCredential(p.keyName)
       toast('info', status.configured ? `已删除。agent 的部署环境里还有一个 ${p.keyName}，现在用的是那个。` : '已删除')
@@ -373,8 +420,8 @@ function Endpoints({ settings, onSave }: { settings: SettingsResponse; onSave: (
   }
 
   const remove = async (id: string, p: CustomProvider) => {
-    if (id === inUse) return alert(`${p.name} 正在被当前模型使用，先切换到别的模型再删除。`)
-    if (!confirm(`删除端点 ${p.name}？`)) return
+    if (id === inUse) return tell(`${p.name} 正在被当前模型使用，先切换到别的模型再删除。`)
+    if (!(await ask(`删除端点 ${p.name}？`))) return
     await onSave({ providers: { [id]: null } }, `端点 ${p.name} 已删除`)
   }
 
@@ -382,7 +429,7 @@ function Endpoints({ settings, onSave }: { settings: SettingsResponse; onSave: (
   return (
     <>
       <h4>自定义端点</h4>
-      <p className="conn-empty">接入任何兼容 OpenAI 接口的服务：Ollama、vLLM、LM Studio、硅基流动、通义、豆包、各种代理。agent 跑在容器里，访问这台电脑用 host.docker.internal。</p>
+      <p className="conn-empty">接入任何兼容 OpenAI 接口的服务：Ollama、vLLM、LM Studio、硅基流动、通义、豆包、各种代理。agent 跑在 Mac app 里时，本机的服务直接用 localhost；跑在 docker 里时用 host.docker.internal。</p>
       {entries.length > 0 && (
         <ul className="perm-list">
           {entries.map(([id, p]) => (

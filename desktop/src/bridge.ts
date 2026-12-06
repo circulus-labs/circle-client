@@ -2,12 +2,18 @@
 // of @circle/client-core; another shell (a browser build, mobile) only has to provide the same
 // shape. Components import `api` and never touch Tauri or core directly.
 import type {
+  Account,
+  AccountProfile,
+  AccountRules,
   Attachment,
   Binding,
   CardResponse,
   ConnectionStatus,
   ConnectorInfo,
   ConnectorTool,
+  ConnectorFinished,
+  OAuthClientFile,
+  MailWatchRequest,
   PluginInfo,
   PluginKey,
   ConnectResponse,
@@ -15,6 +21,10 @@ import type {
   CustomProvider,
   DeviceInfo,
   Feature,
+  FeedItem,
+  FeedPatch,
+  FeedsResponse,
+  FeedState,
   InfoResponse,
   ModelInfo,
   ModelSettings,
@@ -28,6 +38,7 @@ import type {
   ReasoningEffort,
   Reminder,
   ReminderInput,
+  ReminderRepeat,
   CredentialAnswer,
   CredentialAnswerResponse,
   CredentialCard,
@@ -35,6 +46,11 @@ import type {
   SecretInput,
   SecretPolicy,
   BrowserViewMessage,
+  BrowserClientMessage,
+  BrowserInput,
+  BrowserCard,
+  BrowserProvider,
+  BrowserProviderInfo,
   SettingsPatch,
   SettingsResponse,
   TimelineItem,
@@ -42,6 +58,9 @@ import type {
 } from '@circle/client-core'
 
 export type {
+  Account,
+  AccountProfile,
+  AccountRules,
   Attachment,
   Binding,
   CardResponse,
@@ -54,6 +73,10 @@ export type {
   CustomProvider,
   DeviceInfo,
   Feature,
+  FeedItem,
+  FeedPatch,
+  FeedsResponse,
+  FeedState,
   InfoResponse,
   ModelInfo,
   ModelSettings,
@@ -67,6 +90,7 @@ export type {
   ReasoningEffort,
   Reminder,
   ReminderInput,
+  ReminderRepeat,
   CredentialAnswer,
   CredentialAnswerResponse,
   CredentialCard,
@@ -74,6 +98,11 @@ export type {
   SecretInput,
   SecretPolicy,
   BrowserViewMessage,
+  BrowserClientMessage,
+  BrowserInput,
+  BrowserCard,
+  BrowserProvider,
+  BrowserProviderInfo,
   SettingsPatch,
   SettingsResponse,
   TimelineItem,
@@ -84,12 +113,16 @@ export interface AppState {
   status: ConnectionStatus
   binding: Binding | null
   items: TimelineItem[]
-  defaults: { address: string; deviceName: string }
+  defaults: { address: string; deviceName: string; accountServer: string; localAgent: boolean }
+  /** The signed-in Circle account (circle-server), separate from the agent connection. */
+  account: Account | null
   /** The server's optional features (they pick the sidebar's panels). */
   features: Feature[]
   reminders: Reminder[]
   /** The agent's paper library (the 文献 panel). */
   papers: PapersResponse
+  /** The 动态 feed (the items loaded so far and the agent's work on it). */
+  feeds: FeedsResponse
 }
 
 export interface Toast {
@@ -98,6 +131,9 @@ export interface Toast {
 }
 
 type Unsubscribe = () => void
+export type BrowserWatch = { stop: () => void; send: (message: BrowserClientMessage) => void }
+/** This app's end of Circle's Chrome extension (macOS app): whether it lets the extension link. */
+export type ChromeLinkStatus = { enabled: boolean; connected: boolean; product?: string }
 
 /** A tab in the platform's own tab bar (iOS: a native Liquid Glass bar over the page). */
 export interface NativeTab {
@@ -106,8 +142,6 @@ export interface NativeTab {
   /** SF Symbol name. */
   symbol: string
   badge?: number
-  /** Fires `select` without becoming the selected tab (e.g. settings, which opens a dialog). */
-  action?: boolean
 }
 
 /** The platform draws the panel switcher itself; the page hides its CSS bar while this works. */
@@ -119,6 +153,8 @@ export interface NativeTabs {
 
 export interface CircleBridge {
   platform: string
+  /** The Mac app that brings its own agent: this window is bound to it for good. */
+  hasLocalAgent: boolean
   /** Present where the platform has a native tab bar (iOS). */
   nativeTabs?: NativeTabs
   state(): Promise<AppState>
@@ -141,6 +177,10 @@ export interface CircleBridge {
   connectors(): Promise<ConnectorInfo[]>
   connect(id: string): Promise<ConnectResponse>
   disconnect(id: string): Promise<void>
+  importOAuthClient(id: string, file: OAuthClientFile): Promise<ConnectorInfo>
+  removeOAuthClient(id: string): Promise<ConnectorInfo>
+  setConnectorWatch(id: string, body: MailWatchRequest): Promise<ConnectorInfo>
+  finishConnect(id: string, url: string): Promise<ConnectorFinished>
   setToolPolicy(id: string, tool: string, policy: ToolPolicy): Promise<ConnectorInfo>
   plugins(): Promise<PluginInfo[]>
   setPluginEnabled(id: string, enabled: boolean): Promise<PluginInfo>
@@ -150,6 +190,13 @@ export interface CircleBridge {
   createReminder(input: ReminderInput): Promise<Reminder>
   updateReminder(id: string, patch: ReminderInput): Promise<Reminder>
   deleteReminder(id: string): Promise<void>
+  /** 立即开始: the agent runs a task now (feature "tasks"). */
+  runReminder(id: string): Promise<Reminder>
+  /** 动态 (feature "feeds"). */
+  refreshFeeds(): Promise<void>
+  loadMoreFeeds(): Promise<void>
+  patchFeedItem(id: string, patch: FeedPatch): Promise<FeedItem | undefined>
+  feedImage(id: string): Promise<{ data: ArrayBuffer; mimeType: string }>
   settings(): Promise<SettingsResponse>
   updateSettings(patch: SettingsPatch): Promise<SettingsResponse>
   setCredential(name: string, value: string): Promise<CredentialStatus>
@@ -162,11 +209,47 @@ export interface CircleBridge {
   deleteSecret(id: string): Promise<void>
   /** Answers a credential card: the login goes to the agent's browserd, the card closes with its handle. */
   answerCredential(cardId: string, answer: CredentialAnswer): Promise<CredentialAnswerResponse>
-  /** The agent's browser, live (feature "browser"), until the returned function is called. */
-  watchBrowser(onMessage: (message: BrowserViewMessage) => void, onClose: () => void): Unsubscribe
+  /**
+   * The agent's browser, live (feature "browser"), until `stop`. `send` carries the user's input
+   * on it (feature "browser-input"); closing the view hands the browser back to the agent.
+   */
+  watchBrowser(onMessage: (message: BrowserViewMessage) => void, onClose: () => void): BrowserWatch
+  /** Which browser the agent uses (feature "browser-link"): its own, or the user's Chrome. */
+  browserProvider(): Promise<BrowserProviderInfo>
+  setBrowserProvider(provider: BrowserProvider): Promise<BrowserProviderInfo>
+  /** Present in the macOS app: the native end of Circle's Chrome extension on this computer. */
+  chromeLink?: { status(): Promise<ChromeLinkStatus>; setEnabled(enabled: boolean): Promise<void> }
   paperPdf(id: string): Promise<ArrayBuffer>
   paperDocument(kind: PaperDocumentKind, name: string): Promise<PaperDocument>
   signOut(): Promise<AppState>
+  /** Circle account, step 1 of registration: circle-server emails a 6-digit code. */
+  accountRegister(server: string, email: string, password: string, invite: string): Promise<Account | null>
+  /** What registering at that server needs. */
+  accountRules(server: string): Promise<AccountRules>
+  /**
+   * The agent bundled with this app (macOS): starts it and pairs this window with it. No account.
+   * `onStep` says what is happening.
+   */
+  connectLocalAgent(deviceName: string, onStep: (step: string) => void): Promise<AppState>
+  /** A circle://pair link opened from outside the app; also called at once when one is waiting. */
+  onPairingLink(callback: (code: string) => void): Unsubscribe
+  clearPairingLink(): void
+  /** A native yes/no dialog. The webview's window.confirm shows nothing on iOS and answers no. */
+  confirm?: (message: string) => Promise<boolean>
+  /** A native notice with one button, for the same reason. */
+  alert?: (message: string) => Promise<void>
+  /** Phones: reads one QR code with the camera. */
+  scanner?: { scan(): Promise<string>; cancel(): Promise<void> }
+  /** Step 2: the emailed code creates the account and signs in. */
+  accountVerify(code: string): Promise<Account>
+  accountLogin(server: string, email: string, password: string): Promise<Account>
+  /** The account as the server sees it now (also checks the session still works). */
+  accountProfile(): Promise<AccountProfile>
+  /** Signs this device out of the account; the agent connection is not touched. */
+  accountLogout(): Promise<void>
+  /** Signs every device out of the account. */
+  accountLogoutAll(): Promise<void>
+  onAccount(callback: (account: Account | null) => void): Unsubscribe
   reconnect(): Promise<void>
   onStatus(callback: (status: ConnectionStatus) => void): Unsubscribe
   onItems(callback: (items: TimelineItem[]) => void): Unsubscribe
@@ -178,6 +261,7 @@ export interface CircleBridge {
   /** Model settings changed on the server (another device, a config import, a rollback). */
   onSettings(callback: (settings: ModelSettings & { lastError?: string }) => void): Unsubscribe
   onPapers(callback: (papers: PapersResponse) => void): Unsubscribe
+  onFeeds(callback: (feeds: FeedsResponse) => void): Unsubscribe
 }
 
 /** Set once at startup by installBridge(), before the UI renders. */
@@ -186,6 +270,12 @@ export let api: CircleBridge
 export function installBridge(bridge: CircleBridge): void {
   api = bridge
 }
+
+/** Asks before a destructive action: the native dialog where there is one, else the browser's. */
+export const ask = (message: string): Promise<boolean> => (api.confirm ? api.confirm(message) : Promise.resolve(window.confirm(message)))
+
+/** Tells the user something that needs an OK. */
+export const tell = (message: string): Promise<void> => (api.alert ? api.alert(message) : Promise.resolve(window.alert(message)))
 
 /** The message of an error (Tauri commands reject with plain strings). */
 export const cleanError = (error: unknown): string => String((error as Error)?.message ?? error).replace(/^Error: /, '')

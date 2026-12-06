@@ -29,10 +29,16 @@ tauri-plugin-glass = { path = "plugins/glass" }
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-single-instance = "2"
 
-# The device credential lives in the OS keychain: macOS / iOS Keychain, Windows Credential Manager,
-# Secret Service on Linux. Android has no keyring backend yet.
-[target.'cfg(not(target_os = "android"))'.dependencies]
+# The device credential lives in the OS keychain: iOS Keychain, Windows Credential Manager,
+# Secret Service on Linux. macOS keeps it in a 0600 file instead (see lib.rs); Android has no
+# keyring backend yet.
+[target.'cfg(not(any(target_os = "android", target_os = "macos")))'.dependencies]
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
+
+# Phones: scanning a pairing code, and opening one scanned with the system camera (circle://pair).
+[target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
+tauri-plugin-barcode-scanner = "2"
+tauri-plugin-deep-link = "2"
 
 [profile.release]
 codegen-units = 1

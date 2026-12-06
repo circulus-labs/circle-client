@@ -41,10 +41,21 @@ const TOOL_LABELS: Record<string, string> = {
   gmail_draft: '写草稿',
   gmail_label: '整理邮件',
   gmail_trash: '删除邮件',
-  reminders_list: '查看日程',
-  reminders_add: '添加提醒',
-  reminders_update: '修改提醒',
-  reminders_delete: '删除提醒',
+  reminders_list: '查看目标和定时任务',
+  reminders_add: '添加目标或定时任务',
+  reminders_update: '修改目标或定时任务',
+  reminders_delete: '删除目标或定时任务',
+  subagent: '派出后台任务',
+  subagent_fork: '派出后台任务',
+  feeds_list: '查看动态',
+  feeds_post: '发到动态',
+  feeds_refresh: '刷新动态',
+  papers_search: '搜索论文',
+  papers_read: '阅读论文',
+  papers_library: '查看文献库',
+  papers_load: '收入文献库',
+  papers_save_note: '存阅读笔记',
+  papers_save_translation: '存译文',
   browser_open: '打开网页',
   browser_snapshot: '查看页面',
   browser_click: '点击',
@@ -74,6 +85,7 @@ export const toolSummary = (name: string, args: Args): string => {
   if (name === 'reminders_add' && Array.isArray(args.items)) return args.items.map((i: Args) => i?.title).filter(Boolean).join('、')
   if (name === 'reminders_update') return [args.title, args.completed === true ? '标为完成' : args.completed === false ? '标为未完成' : '', args.due !== undefined ? '改时间' : ''].filter(Boolean).join('，')
   if (name === 'reminders_delete') return Array.isArray(args.ids) ? `${args.ids.length} 条` : ''
+  if (name === 'feeds_post' && Array.isArray(args.items)) return args.items.map((i: Args) => i?.title).filter(Boolean).join('、')
   if (name === 'browser_fill_secret') return [args.secret, { username: '账号', password: '密码', totp: '验证码' }[args.field as string] ?? ''].filter(Boolean).join(' · ')
   if (name === 'secrets_request') return args.name ?? args.site ?? ''
   if (name === 'secrets_list') return typeof args.site === 'string' ? args.site.replace(/^https:\/\//, '').replace(/\/.*$/, '') : '当前网页'
@@ -122,7 +134,7 @@ export const splitName = (name: string): { stem: string; ext: string } => {
   return { stem: match?.[1] ?? name, ext: match?.[2] ?? '' }
 }
 
-const PLATFORMS: Record<string, string> = { macos: 'macOS', darwin: 'macOS', windows: 'Windows', win32: 'Windows', linux: 'Linux', ios: 'iOS', android: 'Android', cli: '终端' }
+const PLATFORMS: Record<string, string> = { macos: 'macOS', darwin: 'macOS', windows: 'Windows', win32: 'Windows', linux: 'Linux', ios: 'iOS', android: 'Android', web: '网页', cli: '终端' }
 export const platformLabel = (platform: string | undefined): string => (platform ? (PLATFORMS[platform] ?? platform) : '')
 
 // ---------- reminders

@@ -6,6 +6,9 @@ import { FileIcon, FileLabel, forgetImage, IMAGE_TYPES, MAX_FILES, rememberImage
 import { formatSize } from '../format'
 import { ArrowUpIcon, PlusIcon, SmallCloseIcon, StopIcon, UploadIcon } from '../icons'
 import { useToast } from '../toasts'
+import { imeEnter } from '../ime'
+import { markLaunch } from '../launch'
+import { setReply, useReply, withQuote } from '../messages'
 
 interface Draft {
   key: number
@@ -27,6 +30,7 @@ export function Composer({ running, canDrop, onStop }: { running: boolean; canDr
   const toast = useToast()
   const [text, setText] = useState('')
   const [drafts, setDrafts] = useState<Draft[]>([])
+  const reply = useReply()
   const input = useRef<HTMLTextAreaElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   // Uploads finish after renders; they check the latest list, not the one they started with.
@@ -97,13 +101,18 @@ export function Composer({ running, canDrop, onStop }: { running: boolean; canDr
     if (!canSend) return
     const body = text.trim()
     const sending = drafts
+    const replyingTo = reply
+    // The flight matches the message by its text, which carries the quote.
+    if (input.current) markLaunch(input.current, withQuote(body, replyingTo))
     setText('')
     setDrafts([])
+    setReply(null)
     try {
-      await api.send(body, sending.map(d => d.attachment!))
+      await api.send(withQuote(body, replyingTo), sending.map(d => d.attachment!))
     } catch (error) {
       setText(body)
       setDrafts(sending)
+      setReply(replyingTo)
       toast('error', `发送失败：${cleanError(error)}`)
     }
   }
@@ -161,7 +170,12 @@ export function Composer({ running, canDrop, onStop }: { running: boolean; canDr
   }, [addFiles])
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+    if (event.key === 'Escape' && reply) {
+      event.preventDefault()
+      setReply(null)
+      return
+    }
+    if (event.key === 'Enter' && !event.shiftKey && !imeEnter(event.nativeEvent)) {
       event.preventDefault()
       void submit()
     }
@@ -182,6 +196,17 @@ export function Composer({ running, canDrop, onStop }: { running: boolean; canDr
           void submit()
         }}
       >
+        {reply && (
+          <div className="reply-preview">
+            <div className="reply-preview-text">
+              <span className="reply-preview-label">正在回复{reply.author === '我' ? '自己' : reply.author}</span>
+              <span className="reply-preview-body">{reply.text}</span>
+            </div>
+            <button type="button" className="reply-preview-close" aria-label="取消回复" title="取消回复（Esc）" onClick={() => setReply(null)}>
+              <SmallCloseIcon />
+            </button>
+          </div>
+        )}
         {drafts.length > 0 && (
           <div className="tray">
             {drafts.map(draft => (

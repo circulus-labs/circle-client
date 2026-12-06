@@ -155,6 +155,110 @@
   border-radius: 16px;
   font-size: 13px;
 }
+
+/* ---------- Circle account (welcome and Settings → 通用) ---------- */
+
+/* The Mac starting its own agent: one line of progress where the form would be. */
+.local-step {
+  padding: 14px 0;
+  text-align: center;
+  color: var(--muted);
+}
+.account-line {
+  margin: 6px 0 0;
+}
+.account-forms {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+/* Two pill tabs in a pill track: the selected one is lifted by light and shadow, not colour. */
+.segmented {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+.segmented button {
+  border: none;
+  background: transparent;
+  padding: 7px 0;
+  border-radius: 999px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.segmented button.selected {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+.account-links {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 14px;
+}
+.account-notice {
+  font-size: 13px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+.setup input.code-input {
+  font-size: 20px;
+  letter-spacing: 0.4em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.account-card {
+  gap: 12px;
+}
+.account-who {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.account-avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  font-weight: 700;
+}
+.account-id {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.account-email {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.account-next {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.account-inline {
+  margin-top: 12px;
+}
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
 button.wide {
   width: 100%;
   padding: 10px;
@@ -856,9 +960,9 @@ button.icon.more svg {
 }
 .pending-hint {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
   margin-top: 18px;
   padding: 12px 16px;
   border-radius: 20px;
@@ -936,6 +1040,100 @@ button.conn-name:focus-visible {
 }
 .conn-notice button {
   flex: none;
+}
+.pending-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pending-hint > .link {
+  align-self: flex-start;
+  padding: 0;
+  font-size: 12px;
+}
+.pending-paste {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pending-paste-row {
+  display: flex;
+  gap: 8px;
+}
+.pending-paste-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+}
+.oauth-setup {
+  margin-top: 18px;
+}
+.oauth-lead {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.oauth-steps {
+  margin: 0;
+  padding: 6px 18px 6px 40px;
+  border-radius: 20px;
+  background: var(--surface-2);
+}
+.oauth-steps > li {
+  padding: 12px 0;
+  font-size: 13px;
+}
+.oauth-steps > li + li {
+  border-top: 1px solid var(--border);
+}
+.oauth-steps .step-title {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.oauth-steps .step-desc {
+  line-height: 1.6;
+  color: var(--muted);
+}
+.oauth-drop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 6px;
+  padding: 14px 16px;
+  border: 1.5px dashed var(--border);
+  border-radius: 16px;
+  color: var(--muted);
+}
+.oauth-drop.dragging {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.oauth-client-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 10px 16px;
+  border-radius: 16px;
+  background: var(--surface-2);
+  font-size: 13px;
+}
+.perm-desc.warn-text {
+  color: var(--warn, #b26a00);
+}
+.oauth-client-actions {
+  display: flex;
+  gap: 12px;
 }
 .perm-list {
   list-style: none;
@@ -1394,6 +1592,337 @@ body[data-platform='macos'] .app .topbar {
   min-height: 49px;
 }
 
+/* ---------- the island (in place of a top bar once paired) ---------- */
+
+/* No bar: the island floats over the content, which scrolls on under it. Only a soft blur at
+   the very top, fading out downwards, keeps text from running into it. The strip lets clicks
+   through, except on macOS where it drags the window. */
+body {
+  --top-space: 66px;
+}
+.app .topbar.island-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  min-height: var(--top-space);
+  padding: 0 16px;
+  border-bottom: none;
+  background: none;
+  pointer-events: none;
+}
+.app .topbar.island-bar > * {
+  pointer-events: auto;
+}
+body[data-platform='macos'] .app .topbar.island-bar {
+  pointer-events: auto;
+}
+.app .topbar.island-bar::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 -10px;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--bg) 75%, transparent), transparent);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 35%, transparent);
+  mask-image: linear-gradient(to bottom, #000 35%, transparent);
+  pointer-events: none;
+}
+.app main {
+  padding-top: calc(var(--top-space) + 8px);
+}
+.app .panel-scroll,
+.app .papers-list,
+.app .paper-head,
+.app > .app-main > .browser-view,
+.chat-browser-preview {
+  padding-top: calc(var(--top-space) + 4px);
+}
+/* Stacked (narrow), an open paper sits below the list and is already clear of the island. */
+@media (max-width: 720px) {
+  .app .paper-head {
+    padding-top: 24px;
+  }
+}
+.app .banner {
+  position: absolute;
+  z-index: 6;
+  top: var(--top-space);
+  left: 16px;
+  right: 16px;
+  border-radius: 18px;
+}
+/* The island carries the mark: the rail's own logo would be a second one. */
+.sidebar:not(.drawer) .sidebar-logo {
+  visibility: hidden;
+}
+.island {
+  /* The mark's idea (circle-docs/design.md): a disc raised a little from the page, lit from the
+     upper left, so its upper-left edge glows and it casts a shadow to the lower right; the disc
+     itself is the page's own colour. Drawn with soft shadows, it works on any shape, so the
+     circle, the capsule and the card are all that one raised disc. --island-turn is where the
+     shadow falls (45deg = lower right); the glow and the lit edge are opposite. */
+  --island-lift: 3px;
+  --island-blur: 3px;
+  --island-glow: #fff;
+  --island-shade: rgb(28 28 30 / 0.42);
+  --island-edge-light: #fff;
+  --island-edge-dark: rgb(28 28 30 / 0.12);
+  --island-dx: calc(var(--island-lift) * cos(var(--island-turn)));
+  --island-dy: calc(var(--island-lift) * sin(var(--island-turn)));
+  --island-ex: calc(cos(var(--island-turn)) * 1px);
+  --island-ey: calc(sin(var(--island-turn)) * 1px);
+  position: absolute;
+  top: 14px;
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+  /* Sized by the spring (spring.ts); this is only the first frame's. */
+  width: 44px;
+  height: 44px;
+  border-radius: 22px;
+  overflow: hidden;
+  background: var(--bg);
+  box-shadow:
+    calc(-1 * var(--island-dx)) calc(-1 * var(--island-dy)) var(--island-blur) var(--island-glow),
+    calc(-1 * var(--island-dx)) calc(-1 * var(--island-dy)) var(--island-blur) var(--island-glow),
+    var(--island-dx) var(--island-dy) var(--island-blur) var(--island-shade),
+    inset var(--island-ex) var(--island-ey) 0 var(--island-edge-light),
+    inset calc(-1 * var(--island-ex)) calc(-1 * var(--island-ey)) 0 var(--island-edge-dark);
+  /* No transform here: it would trap the card's fixed-position children. */
+  transition: opacity 0.4s ease;
+}
+@media (prefers-color-scheme: dark) {
+  .island {
+    --island-glow: rgb(255 255 255 / 0.16);
+    --island-shade: rgb(0 0 0 / 0.95);
+    --island-edge-light: rgb(255 255 255 / 0.3);
+    --island-edge-dark: rgb(0 0 0 / 0.6);
+  }
+}
+@property --island-turn {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 45deg;
+}
+.island-content {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  animation: island-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) 0.06s backwards;
+}
+@keyframes island-in {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+    scale: 0.94;
+  }
+}
+.island-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  min-width: 44px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: none;
+  color: var(--text);
+  font-size: 13px;
+  white-space: nowrap;
+}
+button.island-mark {
+  cursor: pointer;
+}
+.island[data-mode='capsule'] .island-mark {
+  padding: 0 20px;
+}
+.island-words {
+  font-size: 14px;
+  font-weight: 500;
+  animation: island-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+/* Working: a light sweeps over the words. Only the words repaint: the disc's light stays put
+   (turning it every frame made the whole window repaint under the blur at the top). */
+.island[data-running='true'] .island-words {
+  background: linear-gradient(90deg, var(--muted) 0%, var(--muted) 35%, var(--text) 50%, var(--muted) 65%, var(--muted) 100%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation:
+    island-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) backwards,
+    island-shimmer 1.8s linear infinite;
+}
+@keyframes island-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0% 0;
+  }
+}
+
+/* Working: the capsule breathes, a little larger and back. Only `scale` (on the compositor, no
+   repaint); never while it holds a card (a transform would trap the card's fixed children). */
+.island[data-running='true'][data-mode='capsule'] {
+  animation: island-breath 2.2s ease-in-out infinite;
+}
+@keyframes island-breath {
+  50% {
+    scale: 1.045;
+  }
+}
+
+/* How raised it stands says whether the agent can be reached: flat while it cannot. Colour
+   only for trouble, in the shadow. */
+.island[data-link='waking'],
+.island[data-link='offline'] {
+  --island-lift: 1px;
+  --island-blur: 2px;
+  --island-shade: rgb(28 28 30 / 0.12);
+  opacity: 0.6;
+  animation: island-breathe 1.6s ease-in-out infinite;
+}
+.island[data-link='degraded'] {
+  --island-shade: color-mix(in srgb, var(--warn) 55%, transparent);
+}
+.island[data-link='error'] {
+  --island-shade: color-mix(in srgb, var(--danger) 55%, transparent);
+}
+.island[data-link='error'] .island-words {
+  color: var(--danger);
+}
+@keyframes island-breathe {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+/* Holding a card: the card's own look, without its frame (the island is the frame). */
+.island-card {
+  width: min(440px, calc(100vw - 32px));
+  /* As tall as its card needs; it scrolls only when the window itself is too short. */
+  max-height: calc(100vh - var(--top-space) + 30px);
+  max-height: calc(100dvh - var(--top-space) + 30px);
+  overflow-y: auto;
+  padding: 10px 14px 14px;
+}
+.island-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.island-card-count {
+  flex: 1;
+  font-size: 12px;
+  color: var(--muted);
+}
+.island-card .row {
+  margin: 0;
+}
+/* A login asked for: typed right in the island, no dialog. The tile beside the title, as on
+   the chat's credential card, to keep the island short. */
+.island-card .credential-form {
+  padding: 2px 4px 2px;
+  text-align: left;
+}
+.island-card .credential-head {
+  flex-direction: row;
+  gap: 12px;
+}
+.island-card .credential-form .vault-tile.large {
+  width: 40px;
+  height: 40px;
+  margin: 0;
+  border-radius: 12px;
+}
+.island-card .credential-head-text {
+  gap: 2px;
+  min-width: 0;
+}
+.island-card .credential-form h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.island-card .credential-lead {
+  margin: 0;
+}
+.island-card .card {
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  box-shadow: none;
+}
+
+/* iPhone: below the status bar, level with the floating menu button. */
+body[data-platform='ios'] .island {
+  top: calc(env(safe-area-inset-top, 0px) + 10px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .island,
+  .island-content,
+  .island-words {
+    animation: none !important;
+  }
+}
+
+.chat-workspace {
+  position: relative;
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+.chat-workspace > .chat {
+  min-width: 0;
+}
+.chat-browser-preview {
+  display: flex;
+  flex: 0 0 clamp(280px, 39%, 480px);
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-left: 1px solid var(--border);
+  background: var(--bg);
+}
+.chat-browser-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px 0 16px;
+}
+.chat-browser-heading h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.chat-browser-heading button.icon {
+  display: grid;
+  place-items: center;
+}
+.chat-browser-preview .browser-view {
+  padding: 8px 12px 12px;
+}
+.chat-browser-preview .browser-bar {
+  padding-inline: 10px;
+}
+@media (max-width: 760px) {
+  .chat-browser-preview {
+    position: absolute;
+    z-index: 5;
+    inset: var(--top-space, 0px) 0 var(--tabbar-space, 0px) auto;
+    padding-top: 0;
+    width: min(100%, 380px);
+    box-shadow: var(--shadow-float);
+  }
+}
+
 /* Narrow windows and phones: a floating glass bar at the bottom (iOS tab bar style); content
    scrolls on underneath it. --tabbar-space keeps the composer and the last rows clear of it. */
 @media (max-width: 640px) {
@@ -1792,7 +2321,7 @@ body[data-platform='macos'] .app .topbar {
   color: var(--text);
   font-size: 13px;
 }
-.row.reminder-due:hover {
+.row.reminder-due:not(.mail-alert):hover {
   background: var(--surface-2);
 }
 .row.reminder-due > span {
@@ -1806,6 +2335,616 @@ body[data-platform='macos'] .app .topbar {
 }
 .row.reminder-due strong {
   font-weight: 600;
+}
+
+/* 定时任务 (Tasks.tsx): the agent's own scheduled work. */
+.tasks-intro {
+  margin: -4px 4px 14px;
+  font-size: 13px;
+}
+.tasks-new-when {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.rem-new .tasks-new-when {
+  padding: 4px 0 2px 34px;
+}
+.task-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  color: var(--muted);
+}
+.task-icon .stroke-icon {
+  width: 18px;
+  height: 18px;
+}
+.task-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-top: 3px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.task-row[data-done] .rem-title {
+  color: var(--muted);
+  text-decoration: none;
+}
+
+/* Repeats in 目标 and 定时任务. */
+.rem-repeat,
+.rem-task {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.rem-repeat {
+  white-space: nowrap;
+}
+.rem-task {
+  max-width: 100%;
+  color: var(--text);
+}
+.rem-task .stroke-icon {
+  flex: none;
+}
+.rem-task {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rem-run {
+  flex: none;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 13px;
+}
+.rem-run:not(:disabled):hover {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+.rem-run .stroke-icon {
+  fill: currentColor;
+  stroke-width: 1.5;
+}
+.rem-task-fields {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 0 0 6px;
+}
+.rem-repeat-field select {
+  border: none;
+  outline: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.rem-repeat-field select:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+.rem-edit-task {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  outline: none;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  line-height: 1.5;
+  resize: vertical;
+}
+.rem-edit-task:focus {
+  border-color: var(--muted);
+}
+.row.reminder-due[data-task] {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+.row.reminder-due[data-task] .muted {
+  color: inherit;
+  opacity: 0.7;
+}
+.row.reminder-due[data-task]:hover {
+  filter: brightness(1.12);
+  background: var(--accent);
+}
+
+/* A subagent working in the background: a quiet line that opens to the start of its answer. */
+.row.subagent {
+  align-self: stretch;
+  max-width: 100%;
+}
+.subagent-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 14px;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+}
+.subagent-head:disabled {
+  opacity: 1;
+}
+.subagent-head:not(:disabled):hover {
+  background: var(--surface-2);
+}
+.subagent-head .stroke-icon {
+  flex: none;
+}
+.subagent-desc {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.subagent-status {
+  flex: none;
+  color: var(--muted);
+}
+.row.subagent[data-status='running'] .subagent-head .stroke-icon {
+  animation: subagent-pulse 1.6s ease-in-out infinite;
+}
+.row.subagent[data-status='error'] .subagent-status {
+  color: var(--danger);
+}
+.subagent-summary {
+  margin: 6px 4px 0;
+  padding: 8px 12px;
+  border-left: 2px solid var(--border);
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@keyframes subagent-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .row.subagent[data-status='running'] .subagent-head .stroke-icon {
+    animation: none;
+  }
+}
+.island[data-background='true'] .island-words {
+  color: var(--muted);
+}
+
+/* ---------- 动态 (feeds): a waterfall of tiles ---------- */
+
+.feeds-body {
+  max-width: 1120px;
+  margin: 0 auto;
+}
+.feeds-head {
+  align-items: center;
+}
+.feeds-head .panel-count {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.feeds-head .panel-count[data-stuck] {
+  color: var(--warn);
+  white-space: normal;
+}
+.feeds-refresh {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  font-size: 13.5px;
+}
+.feeds-refresh:not(:disabled):hover {
+  background: var(--surface-2);
+}
+.feeds-refresh[data-busy] .stroke-icon {
+  animation: feeds-spin 1s linear infinite;
+}
+@keyframes feeds-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .feeds-refresh[data-busy] .stroke-icon {
+    animation: none;
+  }
+}
+.feeds-error {
+  margin: 0 0 14px;
+  padding: 8px 14px;
+  border-radius: 14px;
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: 13px;
+}
+.feeds-area {
+  min-height: 1px;
+}
+.feeds-grid {
+  display: flex;
+  align-items: flex-start;
+}
+.feeds-column {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.feeds-empty {
+  max-width: 420px;
+  margin: 10vh auto 0;
+  text-align: center;
+}
+.feeds-empty h2 {
+  margin: 0 0 8px;
+  font-size: 20px;
+}
+.feeds-empty p {
+  margin: 4px 0;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.feeds-start {
+  margin-top: 18px;
+  padding: 8px 20px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 14px;
+}
+.feeds-more {
+  display: flex;
+  justify-content: center;
+  margin: 22px 0 0;
+}
+
+/* A card: the head picture (or the title set as a text cover), a short caption, the source. */
+.feed-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.feed-card-open {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.feed-cover {
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+.feed-card-open:hover .feed-cover {
+  filter: brightness(0.96);
+}
+.feed-cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.feed-text-cover {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 14% 11%;
+  box-sizing: border-box;
+}
+.feed-quote {
+  position: absolute;
+  top: 4%;
+  left: 8%;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 30cqw;
+  line-height: 1;
+  opacity: 0.22;
+}
+.feed-cover-title {
+  display: -webkit-box;
+  -webkit-line-clamp: 6;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 10.5cqw;
+  font-weight: 700;
+  line-height: 1.38;
+  letter-spacing: 0.01em;
+}
+.feed-cover-topic {
+  position: absolute;
+  left: 11%;
+  bottom: 7%;
+  font-size: 5.6cqw;
+  font-weight: 600;
+  opacity: 0.6;
+}
+.feed-caption {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin: 9px 4px 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+.feed-card-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 4px 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.feed-source {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+.feed-source-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.feed-avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  font-size: 11px;
+  font-weight: 700;
+}
+.feed-like {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 4px;
+  border: none;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.feed-like:hover,
+.feed-like[data-on] {
+  color: #e5484d;
+}
+
+/* One item, opened: the picture on the left, the text on the right (stacked on a phone). */
+dialog.feed-detail {
+  display: none;
+  width: min(1000px, calc(100vw - 48px));
+  height: min(680px, calc(100vh - 48px));
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+  border: none;
+  border-radius: 20px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 24px 70px rgb(0 0 0 / 0.3);
+}
+dialog.feed-detail[open] {
+  display: flex;
+}
+dialog.feed-detail::backdrop {
+  background: rgb(0 0 0 / 0.5);
+}
+.feed-detail-media {
+  flex: 1.25;
+  min-width: 0;
+  display: grid;
+  place-items: center;
+  background: #111;
+}
+.feed-detail-media .feed-cover {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  aspect-ratio: auto !important;
+}
+.feed-detail-media .feed-cover img {
+  object-fit: contain;
+}
+.feed-detail-media .feed-text-cover {
+  padding: 12% 12%;
+}
+.feed-detail-media .feed-cover-title {
+  font-size: 7.5cqw;
+  -webkit-line-clamp: 8;
+}
+.feed-detail-media .feed-quote {
+  font-size: 22cqw;
+}
+.feed-detail-media .feed-cover-topic {
+  font-size: 3.6cqw;
+}
+.feed-detail-side {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.feed-detail-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 16px 12px 22px;
+  border-bottom: 1px solid var(--border);
+}
+.feed-detail-head .feed-avatar {
+  width: 32px;
+  height: 32px;
+  font-size: 15px;
+}
+.feed-detail-close {
+  border-radius: 50%;
+}
+.feed-detail-close:focus:not(:focus-visible),
+dialog.feed-detail:focus {
+  outline: none;
+}
+.feed-detail-close svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.feed-detail-source {
+  flex: 1;
+  font-size: 15px;
+  color: var(--muted);
+}
+.feed-detail-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 18px 22px;
+}
+.feed-detail-body h2 {
+  margin: 0 0 12px;
+  font-size: 18px;
+  line-height: 1.45;
+}
+.feed-summary {
+  margin: 0 0 14px;
+  font-size: 15px;
+  line-height: 1.75;
+  white-space: pre-wrap;
+}
+.feed-reason {
+  display: flex;
+  gap: 6px;
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+.feed-reason .stroke-icon {
+  flex: none;
+  margin-top: 2px;
+}
+.feed-meta {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: pre;
+}
+.feed-detail-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+}
+.feed-discuss {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 9px 14px;
+  border: none;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.feed-discuss:hover {
+  color: var(--text);
+}
+.feed-read {
+  padding: 8px 12px;
+  border-radius: 999px;
+  color: var(--text);
+  font-size: 14px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.feed-read:hover {
+  background: var(--surface-2);
+}
+.feed-detail-bar .feed-like .stroke-icon,
+.feed-detail-bar .icon .stroke-icon {
+  width: 20px;
+  height: 20px;
+}
+@media (max-width: 720px) {
+  dialog.feed-detail {
+    width: 100vw;
+    height: 100dvh;
+    border-radius: 0;
+  }
+  dialog.feed-detail[open] {
+    flex-direction: column;
+  }
+  .feed-detail-side {
+    display: contents;
+  }
+  .feed-detail-head {
+    order: -1;
+  }
+  .feed-detail-media {
+    flex: none;
+    height: min(62vw, 48vh);
+  }
+  .feed-detail-body {
+    flex: 1;
+  }
 }
 
 /* ---------- touch screens ---------- */
@@ -1905,7 +3044,8 @@ body[data-platform='ios'] .app .topbar .brand .logo {
   margin: 0;
 }
 body[data-platform='ios'] .app .topbar .status {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
   max-width: 70%;
   padding: 0 16px;
   font-size: 14px;
@@ -1984,12 +3124,214 @@ body[data-platform='ios'] dialog.settings::backdrop {
   }
 }
 
-/* The native tab bar (any width): 62pt tall, its bottom 8pt into the home-indicator inset. */
-body[data-native-tabs] .app {
+/* Until the native tab bar is up (and if it cannot be), the composer sits just above the home
+   indicator. */
+body[data-platform='ios'] .app {
+  --tabbar-space: calc(env(safe-area-inset-bottom, 0px) + 8px);
+}
+body[data-platform='ios'] .dock {
+  /* Something short over the bottom of the page (an iPad's shortcut and candidate bar with a
+     hardware keyboard, see keyboard.ts): the composer sits above it. */
+  bottom: max(var(--tabbar-space), calc(var(--keyboard-inset, 0px) + 8px));
+}
+/* With the native tab bar (62pt tall, its bottom 8pt into the home-indicator inset) the composer
+   and the last rows sit above it. */
+body[data-platform='ios'][data-native-tabs] .app {
   --tabbar-space: calc(env(safe-area-inset-bottom, 0px) + 62px);
 }
-body[data-native-tabs] .dock {
-  bottom: var(--tabbar-space);
+
+/* The status pill doubles as the reconnect button while the connection is down. */
+body[data-platform='ios'] .app .topbar button.status {
+  border: none;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+body[data-platform='ios'] .app .topbar button.status:active {
+  transform: scale(0.97);
+}
+
+/* The menu button, top left: the same glass circle as the status pill beside it. It never gives
+   up its width to a long status. */
+body[data-platform='ios'] .app .topbar .menu-button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--text);
+  background: var(--glass-fill);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-edge), var(--shadow-float);
+}
+
+/* The drawer: slides in from the left over a dimmed page, as in Muse. Panels are rows with icon
+   and label; settings is a round button at the bottom. */
+body[data-platform='ios'] .sidebar.drawer {
+  position: fixed;
+  z-index: 40;
+  inset: 0 auto 0 0;
+  width: min(84vw, 340px);
+  transform: translateX(-104%);
+  flex-direction: column;
+  align-items: stretch;
+  padding: calc(env(safe-area-inset-top, 0px) + 14px) 14px calc(env(safe-area-inset-bottom, 0px) + 14px);
+  border: none;
+  border-radius: 0 28px 28px 0;
+  background: var(--bg);
+  box-shadow: var(--shadow-float);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  transition: transform 0.32s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+body[data-platform='ios'] .sidebar.drawer[data-open] {
+  transform: none;
+}
+.drawer-backdrop {
+  position: fixed;
+  z-index: 39;
+  inset: 0;
+  background: rgb(0 0 0 / 0.22);
+  opacity: 0;
+  pointer-events: none;
+  /* iOS WebKit sends taps to a plain element only when it looks clickable. */
+  cursor: pointer;
+  transition: opacity 0.32s ease-out;
+}
+.drawer-backdrop[data-open] {
+  opacity: 1;
+  pointer-events: auto;
+}
+body[data-platform='ios'] .sidebar.drawer .sidebar-logo {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  height: 52px;
+  padding: 0 10px;
+}
+body[data-platform='ios'] .sidebar.drawer .sidebar-logo .logo {
+  width: 34px;
+  height: 34px;
+}
+.sidebar-title {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.sidebar-section {
+  margin: 22px 12px 8px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+body[data-platform='ios'] .sidebar.drawer .sidebar-items {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  margin: 0;
+}
+body[data-platform='ios'] .sidebar.drawer .sidebar-item {
+  width: 100%;
+  min-width: 0;
+  height: 52px;
+  padding: 0 14px;
+  /* A row on every width: .sidebar-item is a grid of one cell (the rail), and only the narrow
+     tab-bar layout below 640px made it flex, so on an iPad the label fell under the icon. */
+  display: flex;
+  align-items: center;
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: 14px;
+  border-radius: 999px;
+  color: var(--text);
+}
+body[data-platform='ios'] .sidebar.drawer .sidebar-item[aria-current='page'] {
+  background: var(--surface-2);
+}
+body[data-platform='ios'] .sidebar.drawer .stroke-icon {
+  width: 24px;
+  height: 24px;
+}
+body[data-platform='ios'] .sidebar.drawer .sidebar-label {
+  display: block;
+  font-size: 17px;
+  font-weight: 500;
+}
+body[data-platform='ios'] .sidebar.drawer .sidebar-badge {
+  box-shadow: 0 0 0 2px var(--bg);
+}
+body[data-platform='ios'] .sidebar.drawer .sidebar-settings {
+  width: 52px;
+  height: 52px;
+  margin-top: auto;
+  padding: 0;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: var(--shadow-float);
+}
+body[data-platform='ios'] .sidebar.drawer .sidebar-settings .sidebar-label {
+  display: none;
+}
+
+/* Settings on a phone: no section nav; the sheet opens on the list. */
+dialog.settings[data-list][open] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+dialog.settings[data-list] .pane-head h3 {
+  font-size: 28px;
+}
+.settings-list {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.list-group {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  /* Like the panes' own groups (.group), so the list and a section look alike. */
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  background: var(--bg);
+}
+.list-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 58px;
+  padding: 0 18px;
+  border-radius: 0;
+  color: var(--text);
+  font-size: 17px;
+  text-align: left;
+}
+.list-row + .list-row {
+  box-shadow: inset 0 0.5px 0 var(--border);
+}
+.list-row:active {
+  background: var(--border);
+}
+dialog.settings .list-row > svg:first-child {
+  width: 24px;
+  height: 24px;
+}
+.list-row .list-label {
+  flex: 1;
+}
+dialog.settings .list-row .chevron {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+.list-row.danger {
+  color: var(--danger);
 }
 
 /* The on-screen keyboard is up (src/keyboard.ts): the page fits the visible area above it instead
@@ -2441,6 +3783,13 @@ button.link.show-all {
   white-space: nowrap;
   color: var(--muted);
 }
+.browser-open {
+  flex: none;
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  white-space: nowrap;
+}
 .browser-dot {
   width: 8px;
   height: 8px;
@@ -2472,6 +3821,85 @@ button.link.show-all {
   max-width: 360px;
   text-align: center;
   padding: 0 16px;
+}
+
+/* Driving the agent's browser (feature "browser-input") */
+.browser-nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: -8px;
+  flex: none;
+}
+.browser-nav .icon {
+  width: 28px;
+  height: 28px;
+}
+.browser-nav .icon svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.browser-forward svg {
+  transform: scaleX(-1);
+}
+input.browser-address {
+  border: 0;
+  background: transparent;
+  font: inherit;
+  padding: 2px 0;
+  outline: none;
+}
+input.browser-address:focus {
+  color: var(--text);
+}
+.browser-handback {
+  flex: none;
+  white-space: nowrap;
+}
+.browser-hint {
+  margin: -4px 8px 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.browser-view[data-driving] .browser-hint {
+  color: var(--accent);
+}
+.browser-screen {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+.browser-screen img[data-drivable] {
+  cursor: default;
+  touch-action: none;
+}
+.browser-view[data-driving] .browser-stage {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.browser-keys {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  resize: none;
+  pointer-events: none;
+}
+.browser-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 /* ---- 设置 → 密钥 and the credential card: grouped rows on a raised surface ---- */
@@ -2738,7 +4166,7 @@ dialog.credential-dialog {
   border-radius: 28px;
   text-align: center;
 }
-.credential-dialog form {
+.credential-form {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -2762,7 +4190,19 @@ dialog.credential-dialog {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.credential-dialog h3 {
+/* The dialog: the vault tile above the title, all centred. */
+.credential-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.credential-head-text {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.credential-form h3 {
   margin: 4px 0 0;
   font-size: 18px;
 }
@@ -2776,10 +4216,10 @@ dialog.credential-dialog {
   font-size: 13px;
   color: var(--muted);
 }
-.credential-dialog .login-fields {
+.credential-form .login-fields {
   margin-top: 6px;
 }
-.credential-dialog .save-check {
+.credential-form .save-check {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -2808,4 +4248,387 @@ dialog.credential-dialog {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+/* Pairing by QR code: shown by a connected device, scanned by a phone. */
+.pairing-qr {
+  display: flex;
+  justify-content: center;
+  padding: 16px;
+}
+/* Not an icon: undo the icon sizing and stroke of `.settings svg`. */
+.pairing-qr .qr {
+  width: min(280px, 100%);
+  height: auto;
+  aspect-ratio: 1;
+  stroke: none;
+  border-radius: 12px;
+}
+html:has(body.scanning),
+body.scanning,
+body.scanning #root {
+  background: transparent !important;
+}
+.scan-overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  color: #fff;
+  text-shadow: 0 1px 4px #000;
+  z-index: 50;
+}
+.scan-frame {
+  width: min(70vw, 300px);
+  aspect-ratio: 1;
+  border: 3px solid #fff;
+  border-radius: 24px;
+  box-shadow: 0 0 0 100vmax rgb(0 0 0 / 45%);
+}
+.scan-overlay > :not(.scan-frame) {
+  z-index: 1;
+}
+/* The web app's camera picture (web-scanner.ts), under the overlay as the native camera is under
+   the webview. */
+.scan-overlay {
+  z-index: 2;
+}
+.scan-video {
+  position: fixed;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #000;
+}
+
+/* ---------- message actions: reply, copy, react, ⋯ ---------- */
+
+.row.message {
+  position: relative;
+}
+.bubble-line {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  max-width: 100%;
+}
+.bubble-line .bubble {
+  max-width: 78%;
+}
+.msg-actions {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+.row.message:hover .msg-actions,
+.row.message.touched .msg-actions,
+.msg-actions.open,
+.msg-actions:focus-within {
+  opacity: 1;
+}
+button.icon.msg-action {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+}
+button.icon.msg-action:hover {
+  background: var(--surface-2);
+}
+button.icon.msg-action svg {
+  width: 18px;
+  height: 18px;
+}
+button.icon.msg-action svg:not(.stroke-icon) {
+  fill: currentColor;
+}
+.msg-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  margin: 2px 0 -10px -6px;
+}
+.reaction-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  margin-left: 6px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 15px;
+  line-height: 1;
+  box-shadow: var(--shadow);
+}
+.reaction-badge:hover {
+  background: var(--surface-2);
+}
+
+.msg-popup {
+  position: absolute;
+  top: calc(100% + 4px);
+  z-index: 20;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.14);
+}
+.msg-popup.up {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+.msg-actions.user .msg-popup {
+  right: 0;
+}
+.msg-actions.assistant .msg-popup {
+  left: 0;
+}
+.emoji-picker {
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 999px;
+}
+.emoji-picker button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 19px;
+  line-height: 1;
+  transition: transform 0.1s ease;
+}
+.emoji-picker button:hover {
+  background: var(--surface-2);
+  transform: scale(1.12);
+}
+.emoji-picker button.chosen {
+  background: var(--accent-soft);
+}
+.msg-menu {
+  min-width: 180px;
+  padding: 6px;
+  border-radius: 18px;
+}
+.msg-menu-time {
+  padding: 6px 10px 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.msg-menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 12px;
+  text-align: left;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.msg-menu button:hover,
+.msg-menu button:focus-visible {
+  background: var(--surface-2);
+  outline: none;
+}
+.msg-menu button.danger {
+  color: var(--danger);
+}
+
+/* The message a sent message replies to, above its bubble. */
+.reply-quote {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: min(78%, 520px);
+  margin-bottom: 4px;
+  padding: 6px 12px;
+  border-left: 3px solid var(--mark-light);
+  border-radius: 6px 14px 14px 6px;
+  background: var(--surface-2);
+  font-size: 13px;
+  color: var(--muted);
+}
+.reply-quote-author {
+  font-size: 12px;
+  font-weight: 600;
+}
+.reply-quote-text,
+.reply-preview-body {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* In the composer: what the next message will reply to. */
+.reply-preview {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 10px 10px 14px;
+  border-radius: 20px;
+  background: var(--composer-raised);
+}
+.reply-preview-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+}
+.reply-preview-label {
+  font-size: 12px;
+  color: var(--muted);
+}
+.reply-preview-close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--composer-bg);
+  color: var(--muted);
+}
+.reply-preview-close:hover {
+  color: var(--text);
+}
+.reply-preview-close svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+dialog.source-dialog {
+  width: min(720px, calc(100vw - 32px));
+  max-height: min(80vh, 760px);
+  padding: 16px;
+  border: none;
+  border-radius: 22px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-float);
+}
+dialog.source-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+dialog.source-dialog::backdrop {
+  background: rgb(0 0 0 / 0.3);
+}
+.source-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 600;
+}
+.source-head svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.source-text {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 12px 14px;
+  overflow: auto;
+  border-radius: 14px;
+  background: var(--code-bg);
+  font: 13px/1.55 ui-monospace, 'SF Mono', Menlo, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Touch: hover never fires, so the bar waits for a long press. */
+@media (hover: none) {
+  .row.message:hover:not(.touched) .msg-actions:not(.open) {
+    opacity: 0;
+  }
+  .msg-actions:not(.open) {
+    pointer-events: none;
+  }
+  .row.message.touched .msg-actions {
+    pointer-events: auto;
+  }
+  .row.message.touched .bubble,
+  .row.message.touched .markdown {
+    user-select: none;
+  }
+}
+.source-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 0;
+}
+.source-actions button {
+  flex: none;
+  width: auto;
+  padding: 8px 18px;
+}
+/* ---------- sending: the message flies from the composer (Conversation, launch.ts) ---------- */
+
+.row.user .bubble {
+  transition: opacity 0.3s ease;
+}
+.row.user .meta {
+  transition: opacity 0.3s ease 0.1s;
+}
+/* The text rides above the dock while it rises out of the composer; its background is the
+   separate .send-shape, which starts as a copy of the whole composer and shrinks into the bubble. */
+.row.user[data-flying] {
+  position: relative;
+  z-index: 7;
+  will-change: transform;
+}
+.row.user[data-flying] .bubble {
+  opacity: 1;
+  background: transparent;
+}
+.row.user[data-flying] .meta {
+  opacity: 0;
+  transition: none;
+}
+.send-shape {
+  position: absolute;
+  z-index: 6;
+  pointer-events: none;
+  will-change: left, top, width, height;
+}
+/* 发送中… floats under the bubble instead of taking a line: when the gateway confirms the message
+   it goes away without the list jumping. */
+.row.user.pending {
+  position: relative;
+}
+.row.user.pending .meta {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  margin-top: 1px;
+  line-height: 12px;
+  white-space: nowrap;
 }

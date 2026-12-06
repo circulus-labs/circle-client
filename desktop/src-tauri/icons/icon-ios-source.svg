@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- Circle app icon for iOS: the same relief disc as icon-source.svg, on a full-bleed opaque
+       white square. iOS rounds the corners itself and wants no transparency. -->
+  <rect width="1024" height="1024" fill="#FFFFFF"/>
+  <g transform="translate(512 512) scale(7.3) translate(-60 -60)">
+    <path d="M35.72 89.23 A38 38 0 1 0 89.23 35.72 A38 38 0 0 1 35.72 89.23 Z" fill="#1C1C1E"/>
+    <path d="M89.23 35.72 A38 38 0 1 0 35.72 89.23 A38 38 0 0 1 89.23 35.72 Z" fill="#B5B5B1"/>
+  </g>
+</svg>

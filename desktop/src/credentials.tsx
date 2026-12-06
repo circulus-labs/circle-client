@@ -54,7 +54,7 @@ export function LoginFields({
   draft: LoginDraft
   onChange: (patch: Partial<LoginDraft>) => void
   passwordPlaceholder?: string
-  focus?: 'sites' | 'username'
+  focus?: 'sites' | 'username' | 'none'
 }) {
   const [reveal, setReveal] = useState(false)
   const [withTotp, setWithTotp] = useState(draft.totpSeed !== '')
@@ -101,19 +101,31 @@ export function LoginFields({
   )
 }
 
-/** What a credential card opens: the user types the login the agent asked for. */
-export function CredentialDialog({ card, onClose }: { card: CredentialCard; onClose: () => void }) {
-  const ref = useRef<HTMLDialogElement>(null)
+/**
+ * The login the agent asked for, as a form: in the dialog a credential card opens, and right in
+ * the island. `onDone` runs once the login has gone to the agent.
+ */
+export function CredentialForm({
+  card,
+  onDone,
+  onCancel,
+  cancelLabel = '取消',
+  focus = 'username',
+  children,
+}: {
+  card: CredentialCard
+  onDone: () => void
+  onCancel: () => void
+  cancelLabel?: string
+  focus?: 'username' | 'none'
+  /** Drawn first inside the form (the dialog's close button). */
+  children?: React.ReactNode
+}) {
   const host = new URL(card.origin).host
   const [draft, setDraft] = useState<LoginDraft>({ sites: siteLabel(card.origin), username: '', password: '', totpSeed: '' })
   const [save, setSave] = useState(true)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-
-  useEffect(() => {
-    const dialog = ref.current!
-    if (!dialog.open) dialog.showModal()
-  }, [])
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
@@ -131,7 +143,7 @@ export function CredentialDialog({ card, onClose }: { card: CredentialCard; onCl
         ...(draft.totpSeed.trim() ? { totpSeed: draft.totpSeed.trim() } : {}),
         save,
       })
-      onClose()
+      onDone()
     } catch (e) {
       setError(cleanError(e))
       setBusy(false)
@@ -139,33 +151,53 @@ export function CredentialDialog({ card, onClose }: { card: CredentialCard; onCl
   }
 
   return (
-    <dialog ref={ref} className="credential-dialog" aria-labelledby={`${card.id}-title`} onClose={onClose}>
-      <form autoComplete="off" onSubmit={submit}>
-        <button type="button" className="icon close" aria-label="关闭" title="关闭" onClick={onClose}>
-          <CloseIcon />
-        </button>
+    <form className="credential-form" autoComplete="off" onSubmit={submit}>
+      {children}
+      <div className="credential-head">
         <div className="vault-tile large">
           <VaultIcon size={26} />
         </div>
-        <h3 id={`${card.id}-title`}>{card.name ?? '登录信息'}</h3>
-        <p className="credential-lead">agent 想登录 {host}</p>
-        {card.reason && <p className="credential-reason">{card.reason}</p>}
-        <LoginFields draft={draft} onChange={patch => setDraft({ ...draft, ...patch })} />
-        <label className="save-check">
-          <input type="checkbox" checked={save} onChange={e => setSave(e.target.checked)} />
-          保存到密钥，下次直接用
-        </label>
-        <p className="credential-note">{save ? '' : '不保存的话，agent 只能在这次任务里用，最多一小时。'}经端到端加密直接交给 agent 的浏览器，模型和中继都看不到。</p>
-        {error && <div className="setup-error">{error}</div>}
-        <div className="dialog-actions">
-          <button type="button" className="ghost" onClick={onClose}>
-            取消
-          </button>
-          <button type="submit" className="primary" disabled={busy}>
-            {busy ? '提交中…' : '填入'}
-          </button>
+        <div className="credential-head-text">
+          <h3 id={`${card.id}-title`}>{card.name ?? '登录信息'}</h3>
+          <p className="credential-lead">agent 想登录 {host}</p>
         </div>
-      </form>
+      </div>
+      {card.reason && <p className="credential-reason">{card.reason}</p>}
+      <LoginFields draft={draft} onChange={patch => setDraft({ ...draft, ...patch })} focus={focus} />
+      <label className="save-check">
+        <input type="checkbox" checked={save} onChange={e => setSave(e.target.checked)} />
+        保存到密钥，下次直接用
+      </label>
+      <p className="credential-note">{save ? '' : '不保存的话，agent 只能在这次任务里用，最多一小时。'}经端到端加密直接交给 agent 的浏览器，模型和中继都看不到。</p>
+      {error && <div className="setup-error">{error}</div>}
+      <div className="dialog-actions">
+        <button type="button" className="ghost" onClick={onCancel}>
+          {cancelLabel}
+        </button>
+        <button type="submit" className="primary" disabled={busy}>
+          {busy ? '提交中…' : '填入'}
+        </button>
+      </div>
+    </form>
+  )
+}
+
+/** What a credential card opens: the user types the login the agent asked for. */
+export function CredentialDialog({ card, onClose }: { card: CredentialCard; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null)
+
+  useEffect(() => {
+    const dialog = ref.current!
+    if (!dialog.open) dialog.showModal()
+  }, [])
+
+  return (
+    <dialog ref={ref} className="credential-dialog" aria-labelledby={`${card.id}-title`} onClose={onClose}>
+      <CredentialForm card={card} onDone={onClose} onCancel={onClose}>
+        <button type="button" className="icon close" aria-label="关闭" title="关闭" onClick={onClose}>
+          <CloseIcon />
+        </button>
+      </CredentialForm>
     </dialog>
   )
 }

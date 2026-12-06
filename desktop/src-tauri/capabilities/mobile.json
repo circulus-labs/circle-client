@@ -4,5 +4,5 @@
   "description": "Mobile-only: the native Liquid Glass tab bar (see plugins/glass).",
   "platforms": ["iOS", "android"],
   "windows": ["main"],
-  "permissions": ["glass:default"]
+  "permissions": ["glass:default", "barcode-scanner:default", "deep-link:default"]
 }
