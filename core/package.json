@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Platform-independent Circle client: gateway API, connection state machine, timeline, config. Platforms supply storage and WebSocket.",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

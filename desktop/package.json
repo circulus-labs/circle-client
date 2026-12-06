@@ -3,7 +3,7 @@
   "version": "0.1.0-beta.1",
   "private": true,
   "description": "Circle desktop client (Tauri 2 + React). Talks to circle-gateway only, through @circle/client-core running in the page.",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "tauri dev",
