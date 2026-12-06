@@ -1,75 +1,84 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Circle：跑在你自己电脑上的私人 agent</title>
-    <meta name="description" content="Circle 是一个跑在你自己电脑上的私人 agent。手机和网页随时叫得动它；对话、文件和密钥都留在你的电脑上，中继只转发看不懂的密文。" />
+    <title>Circle: a private agent without the hassle</title>
+    <meta name="description" content="Circle is a personal AI agent you install on your own computer. One app, no account, no setup. Reach it from your phone or any browser; messages between your devices are end-to-end encrypted." />
     <meta name="color-scheme" content="light dark" />
-    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="site.css" />
+    <link rel="alternate" hreflang="en" href="https://circulus.top/" />
+    <link rel="alternate" hreflang="zh-CN" href="https://circulus.top/zh/" />
+    <link rel="alternate" hreflang="x-default" href="https://circulus.top/" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/site.css" />
   </head>
   <body>
     <header class="nav">
-      <a class="brand" href="./" aria-label="Circle 首页">
+      <a class="brand" href="/" aria-label="Circle home">
         <svg class="mark" viewBox="0 0 120 120" aria-hidden="true">
           <path class="mark-shadow" d="M35.72 89.23 A38 38 0 1 0 89.23 35.72 A38 38 0 0 1 35.72 89.23 Z" />
           <path class="mark-light" d="M89.23 35.72 A38 38 0 1 0 35.72 89.23 A38 38 0 0 1 89.23 35.72 Z" />
         </svg>
         Circle
       </a>
-      <a class="button small" href="client/">打开网页版</a>
+      <div class="nav-end">
+        <nav class="lang" aria-label="Language">
+          <a href="/" lang="en" hreflang="en" aria-current="page">EN</a>
+          <a href="/zh/" lang="zh-CN" hreflang="zh-CN">中文</a>
+        </nav>
+        <a class="button small" href="/client/">Open web app</a>
+      </div>
     </header>
 
     <main>
       <section class="hero">
         <div class="disc" aria-hidden="true"></div>
-        <h1>你的 agent，<br />住在你自己的电脑上。</h1>
-        <p class="lead">Circle 是一个私人 agent：装在你的 Mac 上，替你查资料、整理日程、读文献、上网办事。手机和网页随时叫得动它，而对话、文件和密钥一直留在你自己的电脑上。</p>
+        <h1><span class="w">Install.</span> <span class="w">Scan.</span> <span class="w">Talk.</span><span class="sub">A private agent, without the hassle.</span></h1>
+        <p class="lead">Circle installs on your computer in one click and gets things done for you: it searches the web, keeps your schedule, reads papers and works through sites. Scan a QR code and it's on your phone too. No account, and messages between your devices are end-to-end encrypted.</p>
         <div class="actions">
-          <a class="button primary" href="client/">打开网页版</a>
-          <span class="note">Mac 版内测中</span>
+          <a class="button primary" href="/client/">Open web app</a>
+          <span class="note">Mac app in beta</span>
         </div>
       </section>
 
-      <section class="points" aria-label="为什么是 Circle">
+      <section class="points" aria-label="Why Circle">
         <article>
-          <h2>数据在你手里</h2>
-          <p>agent 跑在你的电脑上，被关在自己的工作目录里。要碰目录外的文件，每次都先问你。</p>
+          <h2>Ready in one click</h2>
+          <p>One installer, nothing else: no Docker, no terminal, no account. Add your phone by scanning a QR code.</p>
         </article>
         <article>
-          <h2>端到端加密</h2>
-          <p>手机、网页和电脑之间的消息都加密，经过中继转发。中继只看到密文，我们也看不到你说了什么。</p>
+          <h2>Your data stays home</h2>
+          <p>The agent runs on your own computer, so your conversations, files and passwords are stored there. Messages to your phone are end-to-end encrypted.</p>
         </article>
         <article>
-          <h2>不要账号</h2>
-          <p>没有注册，也没有登录。agent 用自己生成的密钥证明身份，设备靠配对时记下的指纹认它。</p>
+          <h2>Safe by default</h2>
+          <p>The agent lives in its own folder and asks before touching anything outside it. Your website passwords are never shown to the model.</p>
         </article>
       </section>
 
       <section class="features">
-        <h2>它能做什么</h2>
+        <h2>What it does</h2>
         <ul>
-          <li><strong>一条对话，一直延续。</strong>没有「新建对话」，它记得之前的事。</li>
-          <li><strong>在后台办事。</strong>查网页、盯日程、整理文献，结果回到这条对话里。</li>
-          <li><strong>需要你时弹卡片。</strong>确认、选择、填写登录信息，在哪台设备上回答都行。</li>
-          <li><strong>网站密码模型看不到。</strong>账号按网站绑定，模型只拿到句柄，看不到明文。</li>
+          <li><strong>One conversation that keeps going.</strong>No "new chat". It remembers what you talked about.</li>
+          <li><strong>Works in the background.</strong>Browses, watches your calendar, sorts your reading; results land back in the conversation.</li>
+          <li><strong>Asks you with cards.</strong>Confirm, pick an option or sign in to a site, from whichever device is in your hand.</li>
+          <li><strong>Any model, even a local one.</strong>OpenAI, Anthropic, Gemini, DeepSeek and more, or run Ollama and keep the model on your machine too.</li>
         </ul>
       </section>
 
       <section class="steps">
-        <h2>怎么开始</h2>
+        <h2>Get started</h2>
         <ol>
-          <li><span class="num">1</span><div><strong>在 Mac 上装 Circle</strong><p>打开就会启动 agent，不需要命令行。</p></div></li>
-          <li><span class="num">2</span><div><strong>添加设备</strong><p>设置 → 通用 → 添加设备，会出一个一次性的二维码和配对码。</p></div></li>
-          <li><span class="num">3</span><div><strong>用手机或网页连上</strong><p>打开 <a href="client/">网页版</a>，扫码或粘贴配对码。核对一下 agent 的指纹，就连上了。</p></div></li>
+          <li><span class="num">1</span><div><strong>Install Circle on your computer</strong><p>Open it and the agent starts. No command line. Mac today, more platforms coming.</p></div></li>
+          <li><span class="num">2</span><div><strong>Add a device</strong><p>Settings → General → Add device shows a one-time QR code and pairing code.</p></div></li>
+          <li><span class="num">3</span><div><strong>Connect from your phone or the web</strong><p>Open the <a href="/client/">web app</a>, scan the code or paste it, check the agent's fingerprint, and you're in.</p></div></li>
         </ol>
       </section>
     </main>
 
     <footer>
-      <span>Circle · 建立在 dsh 之上</span>
-      <span>中继 circulus.top 对所有人开放，也可以自己部署</span>
+      <span>Circle · <a href="https://github.com/circulus-labs/circle-agent">GitHub</a></span>
+      <span>The relay at circulus.top is open to everyone, or run your own.</span>
     </footer>
   </body>
 </html>
