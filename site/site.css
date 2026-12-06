@@ -60,6 +60,43 @@ a {
   font-weight: 700;
   text-decoration: none;
 }
+.nav-end {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+/* Language switch: a small capsule, the current language raised like a pressed-out button. */
+.lang {
+  display: flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--border);
+  font-size: 13px;
+  font-weight: 600;
+}
+.lang a {
+  padding: 4px 11px;
+  border-radius: 999px;
+  color: var(--muted);
+  text-decoration: none;
+}
+.lang a:hover {
+  color: var(--text);
+}
+.lang a[aria-current='page'] {
+  background: var(--surface);
+  box-shadow: var(--shadow-float);
+  color: var(--text);
+}
+@media (max-width: 480px) {
+  .nav {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .nav-end .button.small {
+    display: none;
+  }
+}
 .mark {
   width: 36px;
   height: 36px;

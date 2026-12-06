@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Circle：简单好用、私密到底的私人 agent</title>
+    <meta name="description" content="Circle 是装在你自己 Mac 上的私人 agent。一个安装包，不要账号，不用设置。手机和网页随时叫得动它；消息端到端加密，连中继都看不懂。" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="alternate" hreflang="en" href="https://circulus.top/" />
+    <link rel="alternate" hreflang="zh-CN" href="https://circulus.top/zh/" />
+    <link rel="alternate" hreflang="x-default" href="https://circulus.top/" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/site.css" />
+  </head>
+  <body>
+    <header class="nav">
+      <a class="brand" href="/zh/" aria-label="Circle 首页">
+        <svg class="mark" viewBox="0 0 120 120" aria-hidden="true">
+          <path class="mark-shadow" d="M35.72 89.23 A38 38 0 1 0 89.23 35.72 A38 38 0 0 1 35.72 89.23 Z" />
+          <path class="mark-light" d="M89.23 35.72 A38 38 0 1 0 35.72 89.23 A38 38 0 0 1 89.23 35.72 Z" />
+        </svg>
+        Circle
+      </a>
+      <div class="nav-end">
+        <nav class="lang" aria-label="语言">
+          <a href="/" lang="en" hreflang="en">EN</a>
+          <a href="/zh/" lang="zh-CN" hreflang="zh-CN" aria-current="page">中文</a>
+        </nav>
+        <a class="button small" href="/client/">打开网页版</a>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="disc" aria-hidden="true"></div>
+        <h1>简单到人人会用，<br />私密到我们也看不见</h1>
+        <p class="lead">Circle 是一个私人 agent，在 Mac 上点一下就装好。它替你查资料、整理日程、读文献、上网办事；手机和网页随时叫得动它，而对话、文件和密码一直留在你自己的电脑上。</p>
+        <div class="actions">
+          <a class="button primary" href="/client/">打开网页版</a>
+          <span class="note">Mac 版内测中</span>
+        </div>
+      </section>
+
+      <section class="points" aria-label="为什么是 Circle">
+        <article>
+          <h2>装上就能用</h2>
+          <p>一个安装包就够了：不要 Docker，不要命令行，也不要注册账号。手机扫个二维码就加进来。</p>
+        </article>
+        <article>
+          <h2>连我们也看不到</h2>
+          <p>agent 跑在你的电脑上，设备之间的每条消息都端到端加密。中继只转发密文，我们看不到你说了什么。</p>
+        </article>
+        <article>
+          <h2>默认就安全</h2>
+          <p>agent 被关在自己的工作目录里，要碰目录外的文件先问你。网站密码模型永远看不到明文。</p>
+        </article>
+      </section>
+
+      <section class="features">
+        <h2>它能做什么</h2>
+        <ul>
+          <li><strong>一条对话，一直延续。</strong>没有「新建对话」，它记得之前的事。</li>
+          <li><strong>在后台办事。</strong>查网页、盯日程、整理文献，结果回到这条对话里。</li>
+          <li><strong>需要你时弹卡片。</strong>确认、选择、登录网站，手边哪台设备都能回答。</li>
+          <li><strong>什么模型都行，本地的也行。</strong>OpenAI、Anthropic、Gemini、DeepSeek 等，或者用 Ollama，让模型也留在你的电脑上。</li>
+        </ul>
+      </section>
+
+      <section class="steps">
+        <h2>怎么开始</h2>
+        <ol>
+          <li><span class="num">1</span><div><strong>在 Mac 上装 Circle</strong><p>打开就会启动 agent，不需要命令行。</p></div></li>
+          <li><span class="num">2</span><div><strong>添加设备</strong><p>设置 → 通用 → 添加设备，会出一个一次性的二维码和配对码。</p></div></li>
+          <li><span class="num">3</span><div><strong>用手机或网页连上</strong><p>打开 <a href="/client/">网页版</a>，扫码或粘贴配对码。核对一下 agent 的指纹，就连上了。</p></div></li>
+        </ol>
+      </section>
+    </main>
+
+    <footer>
+      <span>Circle · <a href="https://github.com/circulus-labs/circle-agent">GitHub</a></span>
+      <span>中继 circulus.top 对所有人开放，也可以自己部署</span>
+    </footer>
+  </body>
+</html>
