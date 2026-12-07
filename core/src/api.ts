@@ -24,6 +24,8 @@ import type {
   PluginEnabledRequest,
   PluginInfo,
   PluginsResponse,
+  PushInfo,
+  PushSubscriptionInput,
   Reminder,
   ReminderInput,
   RemindersResponse,
@@ -242,6 +244,24 @@ export class GatewayApi {
 
   setBrowserProvider(provider: BrowserProvider): Promise<BrowserProviderInfo> {
     return this.request('PUT', '/v1/browser/provider', { provider })
+  }
+
+  /** GET /v1/push (feature "push"): the server's VAPID key and this device's push subscription. */
+  pushInfo(): Promise<PushInfo> {
+    return this.request('GET', '/v1/push')
+  }
+
+  subscribePush(subscription: PushSubscriptionInput): Promise<PushInfo> {
+    return this.request('PUT', '/v1/push/subscription', subscription)
+  }
+
+  unsubscribePush(): Promise<PushInfo> {
+    return this.request('DELETE', '/v1/push/subscription')
+  }
+
+  /** Sends this device a test notification through its push subscription. */
+  async testPush(): Promise<void> {
+    await this.request('POST', '/v1/push/test')
   }
 
   settings(): Promise<SettingsResponse> {

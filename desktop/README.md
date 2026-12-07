@@ -146,8 +146,10 @@ pnpm web:build    # 构建到 dist-web/，任何静态文件服务器都能托�
 - **必须是安全上下文**：WebCrypto 只在 https（或本机的 `http://localhost`）下可用。用普通 http 从别的机器打开时，页面拒绝配对并提示改用 https，不会把凭证明文存下来
 - **连接**：端到端模式直接用浏览器的 WebSocket，不需要别的。v1 网关的设备凭证放在 WebSocket 子协议里（`circle.v1`, `circle.auth.<token>`，浏览器不能自定义请求头），网关的 HTTP API 要允许页面的源（CORS）。**部署时注意**：放在反向代理后面时，有的代理会把 `Sec-WebSocket-Protocol` 请求头记进访问日志，等于把 v1 的设备凭证写进了日志，要在代理里关掉这个头的日志（端到端模式下子协议里没有凭证）
 - **扫码配对**：手机和平板上用浏览器的相机扫配对二维码（`src/web-scanner.ts`）；有 `BarcodeDetector` 的浏览器（Android Chrome）用它解码，Safari 没有，就按需加载 jsQR。电脑浏览器不显示扫码，粘贴配对码
-- **和 Tauri 版的差别**：没有自带的 agent 和原生对话框（用浏览器自己的）；通知用 Notification API（iOS 只有加到主屏幕后才有）；角标用 `setAppBadge`，不支持时改页面标题；附件通过下载保存；回复里的链接在新标签页打开
-- **还没做**：PWA 清单和 service worker、手机布局的细调、Safari / iPhone / Android 上的测试
+- **通知（Web Push）**：设置 → 通知 里点「开启通知」，浏览器这时才问权限（启动时从不问），然后把推送订阅登记到网关。之后到点的目标和值得看的邮件由网关经浏览器厂商的推送服务送来，`public/sw.js` 显示成系统通知，网页关着也行（浏览器本身要开着；Chrome 关掉窗口后默认还在后台）。iPhone / iPad 只有「添加到主屏幕」的网页 app 能收（iOS 16.4+），主屏幕 app 的数据和 Safari 不互通，要在那里重新配对。实现在 `src/web-push.ts`，接口见 circle-docs/architecture.md 的「系统通知」
+- **PWA**：`public/` 里的 `manifest.webmanifest`（`display: standalone`）、图标和 `sw.js` 只进网页版（`vite.config.ts` 在 web 模式下才带上它们和 `<link rel="manifest">`）。service worker 只管通知，不缓存页面
+- **和 Tauri 版的差别**：没有自带的 agent 和原生对话框（用浏览器自己的）；页面开着时的通知也走 service worker（Android Chrome 只认这种）；角标用 `setAppBadge`，不支持时改页面标题；附件通过下载保存；回复里的链接在新标签页打开
+- **还没做**：离线缓存、手机布局的细调、Safari / iPhone / Android 上的测试（Web Push 只在桌面 Chrome 上实测过）
 
 ## 已知限制
 

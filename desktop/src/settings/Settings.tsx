@@ -6,18 +6,22 @@ import { CloseIcon, BackIcon, ChevronIcon, NavIcons } from '../icons'
 import { Connectors, type ConnectorsHead } from './Connectors'
 import { Browser } from './Browser'
 import { Models } from './Models'
+import { Notifications } from './Notifications'
 import { Plugins } from './Plugins'
 import { Devices, General, Permissions } from './panes'
 import { Secrets, type PaneHead } from './Secrets'
 
-type Pane = 'general' | 'models' | 'connectors' | 'plugins' | 'secrets' | 'browser' | 'permissions' | 'devices'
-const PANES: Array<{ id: Pane; title: string; feature?: Feature }> = [
+type Pane = 'general' | 'models' | 'connectors' | 'plugins' | 'secrets' | 'browser' | 'notifications' | 'permissions' | 'devices'
+/** `shell`: only where the shell has it (the web app's Web Push). */
+const PANES: Array<{ id: Pane; title: string; feature?: Feature; shell?: 'push' }> = [
   { id: 'general', title: '通用' },
   { id: 'models', title: '模型' },
   { id: 'connectors', title: '连接器' },
   { id: 'plugins', title: '插件' },
   { id: 'secrets', title: '密钥', feature: 'secrets' },
   { id: 'browser', title: '浏览器', feature: 'browser-link' },
+  // The web app; the desktop and iOS apps notify through the system on their own.
+  { id: 'notifications', title: '通知', shell: 'push' },
   { id: 'permissions', title: '权限' },
   { id: 'devices', title: '设备' },
 ]
@@ -68,7 +72,7 @@ export function Settings({
   }
 
   const sub = pane === 'connectors' ? head : pane === 'plugins' ? pluginHead : pane === 'secrets' ? secretsHead : null
-  const shownPanes = PANES.filter(p => !p.feature || features.includes(p.feature))
+  const shownPanes = PANES.filter(p => (!p.feature || features.includes(p.feature)) && (!p.shell || api[p.shell]))
   // The way back: out of an item's page, else (phones) to the list.
   const back = sub ? sub.back : list && pane ? () => setPane(null) : null
   return (
@@ -134,6 +138,7 @@ export function Settings({
         <Plugins active={open && pane === 'plugins'} onHead={setPluginHead} />
         {open && pane === 'secrets' && <Secrets onHead={setSecretsHead} />}
         {open && pane === 'browser' && <Browser />}
+        {open && pane === 'notifications' && <Notifications />}
         {open && pane === 'permissions' && <Permissions />}
         {open && pane === 'devices' && <Devices />}
       </div>

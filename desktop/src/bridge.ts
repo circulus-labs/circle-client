@@ -135,6 +135,26 @@ export type BrowserWatch = { stop: () => void; send: (message: BrowserClientMess
 /** This app's end of Circle's Chrome extension (macOS app): whether it lets the extension link. */
 export type ChromeLinkStatus = { enabled: boolean; connected: boolean; product?: string }
 
+/**
+ * Web Push in a browser (the web app): system notifications for due reminders and mail alerts
+ * with no Circle page open. `unsupported` says why not: not https, an iPhone/iPad page that is not
+ * on the home screen, a browser without push, or an agent too old for it.
+ */
+export type PushState =
+  | { kind: 'unsupported'; reason: 'insecure' | 'ios-home-screen' | 'browser' | 'server' }
+  | { kind: 'denied' }
+  | { kind: 'off' }
+  | { kind: 'on' }
+
+export interface PushControl {
+  state(): Promise<PushState>
+  /** Call straight from a click: the browser asks for permission then, never before. */
+  enable(): Promise<PushState>
+  disable(): Promise<PushState>
+  /** Sends this device a test notification through the push service. */
+  test(): Promise<void>
+}
+
 /** A tab in the platform's own tab bar (iOS: a native Liquid Glass bar over the page). */
 export interface NativeTab {
   id: string
@@ -217,6 +237,8 @@ export interface CircleBridge {
   /** Which browser the agent uses (feature "browser-link"): its own, or the user's Chrome. */
   browserProvider(): Promise<BrowserProviderInfo>
   setBrowserProvider(provider: BrowserProvider): Promise<BrowserProviderInfo>
+  /** Present in the web app: Web Push (Settings → 通知). */
+  push?: PushControl
   /** Present in the macOS app: the native end of Circle's Chrome extension on this computer. */
   chromeLink?: { status(): Promise<ChromeLinkStatus>; setEnabled(enabled: boolean): Promise<void> }
   paperPdf(id: string): Promise<ArrayBuffer>

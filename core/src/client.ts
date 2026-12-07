@@ -40,6 +40,8 @@ import {
   type SecretInput,
   type BrowserProvider,
   type BrowserProviderInfo,
+  type PushInfo,
+  type PushSubscriptionInput,
   type ModelSettings,
   type ModelsResponse,
   type PaperDocument,
@@ -329,6 +331,23 @@ export class CircleClient extends Emitter<ClientEvents> {
 
   browserProvider(): Promise<BrowserProviderInfo> {
     return this.api().browserProvider()
+  }
+
+  /** Web Push (feature "push"): the server's key and this device's subscription. */
+  pushInfo(): Promise<PushInfo> {
+    return this.api().pushInfo()
+  }
+
+  subscribePush(subscription: PushSubscriptionInput): Promise<PushInfo> {
+    return this.api().subscribePush(subscription)
+  }
+
+  unsubscribePush(): Promise<PushInfo> {
+    return this.api().unsubscribePush()
+  }
+
+  testPush(): Promise<void> {
+    return this.api().testPush()
   }
 
   setBrowserProvider(provider: BrowserProvider): Promise<BrowserProviderInfo> {
