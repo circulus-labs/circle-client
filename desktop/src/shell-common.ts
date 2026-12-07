@@ -5,8 +5,8 @@
 //
 // - shell.ts      the Tauri app (desktop, iOS): native storage, keychain, HTTP and WebSocket plugins
 // - web-shell.ts  the web app in a browser (also added to a phone's home screen)
-import { AccountClient, CircleClient, type Platform, type TimelineItem } from '@circle/client-core'
-import type { AppState, ChromeLinkStatus, CircleBridge, NativeTabs } from './bridge'
+import { AccountClient, CircleClient, type Feature, type Platform, type PushInfo, type PushSubscriptionInput, type TimelineItem } from '@circle/client-core'
+import type { AppState, ChromeLinkStatus, CircleBridge, NativeTabs, PushControl } from './bridge'
 
 export interface HostInfo {
   /** Also set as `body[data-platform]` for the styles: 'macos', 'windows', 'linux', 'ios', 'android' or 'web'. */
@@ -21,8 +21,11 @@ export interface HostInfo {
 export interface Host {
   info: HostInfo
   platform: Platform
-  /** Shows a system notification, asking for permission the first time; silently does nothing without it. */
-  notify(body: string): Promise<void>
+  /**
+   * Shows a system notification; silently does nothing without permission. A notification with
+   * the same `tag` (also used by Web Push) replaces the earlier one instead of adding another.
+   */
+  notify(body: string, tag?: string): Promise<void>
   /** Open cards waiting for the user (dock / home screen badge, or the page title). */
   setBadge(count: number): void
   /** Opens a link outside the app: the system browser, or a new tab. */
@@ -64,6 +67,21 @@ export interface Host {
     /** Shows the outcome in the browser tab and stops listening. */
     reply(port: number, ok: boolean, message: string): Promise<void>
   }
+  /** Web app: Web Push on top of the server's push API (web-push.ts). */
+  push?: (server: PushServer) => PushControl
+}
+
+/** The server's side of Web Push, for the shell that has it. */
+export interface PushServer {
+  features(): Feature[]
+  onFeatures(callback: (features: Feature[]) => void): void
+  /** Whether this device is paired and connected, so the server can be asked. */
+  connected(): boolean
+  onConnected(callback: () => void): void
+  info(): Promise<PushInfo>
+  subscribe(subscription: PushSubscriptionInput): Promise<PushInfo>
+  unsubscribe(): Promise<PushInfo>
+  test(): Promise<void>
 }
 
 /** The redirect the provider sends the browser to when the device catches it itself. */
@@ -238,6 +256,7 @@ export async function createBridge(host: Host): Promise<CircleBridge> {
     if (inForeground()) return
     for (const item of items) {
       let body: string | undefined
+      let tag: string | undefined
       if (item.kind === 'card' && item.status === 'open') {
         body =
           item.card.kind === 'approval'
@@ -252,8 +271,10 @@ export async function createBridge(host: Host): Promise<CircleBridge> {
       } else if (item.kind === 'reminder' && Date.now() - item.time < 60_000 && !agentAnswers()) {
         // Normally the agent's own message about it is the notification; with the agent away, say it ourselves.
         body = `提醒：${item.reminder.title}`
+        // The same tag as the gateway's Web Push for it: one notification, not two.
+        tag = `reminder:${item.reminder.id}`
       }
-      if (body) await host.notify(body)
+      if (body) await host.notify(body, tag)
     }
   }
   const updateBadge = () => host.setBadge(client.items().filter(i => i.kind === 'card' && i.status === 'open').length)
@@ -282,9 +303,29 @@ export async function createBridge(host: Host): Promise<CircleBridge> {
   const chromeLink = host.chromeLink
   if (chromeLink) void relayChromeLink(chromeLink, client, host.platform.kv).catch(error => console.warn('[chrome] link unavailable', error))
 
+  const push = host.push?.({
+    features: () => client.features(),
+    onFeatures: callback => void client.on('features', callback),
+    connected: () => client.status.phase === 'connected',
+    // Once per connection, not on every agent status change.
+    onConnected: callback => {
+      let was = client.status.phase === 'connected'
+      client.on('status', status => {
+        const now = status.phase === 'connected'
+        if (now && !was) callback()
+        was = now
+      })
+    },
+    info: () => client.pushInfo(),
+    subscribe: subscription => client.subscribePush(subscription),
+    unsubscribe: () => client.unsubscribePush(),
+    test: () => client.testPush(),
+  })
+
   return {
     platform: info.platform,
     hasLocalAgent: !!localAgent,
+    push,
     nativeTabs: host.nativeTabs,
     state: async () => state(),
     probe: address => client.probe(address),

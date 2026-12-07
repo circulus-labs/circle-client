@@ -8,6 +8,8 @@
 //   running on this origin can still ask the browser to decrypt it, and a browser may clear the
 //   site's data (Safari does after weeks without a visit), which means pairing again.
 //   See circle-docs/e2e-relay.md §13;
+// - notifications: public/sw.js shows Web Push messages from the gateway (due reminders, mail
+//   alerts) with no page open, once the person turns them on in Settings → 通知 (web-push.ts);
 // - sockets are the browser's own WebSocket. The end-to-end connection needs nothing else; a v1
 //   gateway gets its device credential as the `circle.auth.<token>` subprotocol (browsers cannot
 //   send headers), and its HTTP API must allow this page's origin (CORS).
@@ -19,6 +21,7 @@ import type { KeyValueStore, Platform, SecretStore } from '@circle/client-core'
 import type { CircleBridge } from './bridge'
 import { createBridge, type HostInfo } from './shell-common'
 import { webScanner } from './web-scanner'
+import { pageNotify, registerServiceWorker, webPush } from './web-push'
 
 declare const __CIRCLE_VERSION__: string | undefined
 
@@ -142,21 +145,15 @@ export async function createShell(): Promise<CircleBridge> {
     // relaySocket: the browser's own WebSocket (core's default)
     client: { name: 'circle-web', version: info.version, platform: 'web' },
   }
-  let mayNotify: boolean | undefined
+  // public/sw.js: shows Web Push notifications (Settings → 通知) and the page's own. Registering asks nothing.
+  const serviceWorker = registerServiceWorker()
   const bridge = await createBridge({
     info,
     platform,
-    notify: async body => {
-      // iOS has notifications only for a web app added to the home screen (and then only through push).
-      if (typeof Notification === 'undefined') return
-      mayNotify ??= Notification.permission === 'granted' || (Notification.permission === 'default' && (await Notification.requestPermission()) === 'granted')
-      if (!mayNotify) return
-      try {
-        new Notification('Circle', { body })
-      } catch {
-        // Android Chrome shows page notifications only through a service worker.
-      }
-    },
+    // Only once the person turned notifications on (Settings → 通知); never asks by itself.
+    // iOS has notifications only for a web app added to the home screen, and then through push.
+    notify: (body, tag) => pageNotify(serviceWorker, body, tag),
+    push: server => webPush(server, serviceWorker),
     setBadge: count => {
       document.title = count > 0 ? `(${count}) Circle` : 'Circle'
       const nav = navigator as BadgeNavigator
