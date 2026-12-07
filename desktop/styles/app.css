@@ -4632,3 +4632,54 @@ dialog.source-dialog::backdrop {
   line-height: 12px;
   white-space: nowrap;
 }
+
+/* Dated items found in new mail (deadlines, bills, renewals, appointments), under the mail pill. */
+.mail-alert-group {
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+}
+.mail-items {
+  list-style: none;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: min(560px, 100%);
+}
+.mail-items li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+  row-gap: 2px;
+}
+.mail-item-kind {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.mail-item-when {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.mail-item-title {
+  min-width: 0;
+}
+.mail-item-clash {
+  flex-basis: 100%;
+  color: var(--warn);
+  font-size: 12px;
+}

@@ -1,6 +1,6 @@
 // One component per timeline item kind. They only draw; answers go out through `onAnswer`.
 import { useState } from 'react'
-import type { BrowserCard as BrowserCardData, CredentialCard as CredentialCardData, QuestionCard as QuestionCardData } from '@circle/client-core'
+import type { BrowserCard as BrowserCardData, CredentialCard as CredentialCardData, MailItemKind, QuestionCard as QuestionCardData } from '@circle/client-core'
 import type { Attachment, Binding, CardResponse, TimelineItem } from '../bridge'
 import { SentAttachments } from '../attachments'
 import { argsText, dueLabel, EMAIL_TOOLS, emailFields, markdown, noticeText, parseArgs, timeOf, toolLabel, toolSummary, type Args } from '../format'
@@ -54,13 +54,33 @@ export function TimelineRow({ item, ctx }: { item: TimelineItem; ctx: ItemContex
     case 'mail': {
       const [first, ...rest] = item.alerts
       const list = item.alerts.map(a => `${a.subject} — ${a.from}`).join('\n')
-      return (
+      const dated = item.alerts.flatMap(a => a.items ?? [])
+      const pill = (
         <div className="row reminder-due mail-alert" title={`${title}\n${list}`}>
           <MailIcon />
           <span>
             新邮件值得看：<strong>{first?.subject ?? ''}</strong>
             {rest.length > 0 && <span className="muted"> 等 {item.alerts.length} 封</span>}
           </span>
+        </div>
+      )
+      if (dated.length === 0) return pill
+      return (
+        <div className="mail-alert-group">
+          {pill}
+          <ul className="mail-items" aria-label="邮件里的日期">
+            {dated.map((d, i) => (
+              <li key={i} title={d.quote ? `邮件原文：${d.quote}` : undefined}>
+                <span className="mail-item-kind">{MAIL_ITEM_LABEL[d.kind]}</span>
+                <span className="mail-item-when">{dueLabel({ dueDate: d.date })}{d.time ? ` ${d.time}` : ''}</span>
+                <span className="mail-item-title">
+                  {d.title}
+                  {d.amount ? ` · ${d.amount}` : ''}
+                </span>
+                {d.clashes?.length ? <span className="mail-item-clash">同一天还有：{d.clashes.join('、')}</span> : null}
+              </li>
+            ))}
+          </ul>
         </div>
       )
     }
@@ -76,6 +96,8 @@ export function TimelineRow({ item, ctx }: { item: TimelineItem; ctx: ItemContex
       return null
   }
 }
+
+const MAIL_ITEM_LABEL: Record<MailItemKind, string> = { deadline: '截止', bill: '账单', renewal: '到期', appointment: '预约' }
 
 const HIDDEN_TOOLS = new Set(['ask_user_question', 'secrets_request', 'subagent', 'subagent_fork'])
 
