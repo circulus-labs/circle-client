@@ -50,7 +50,24 @@ export interface Host {
   scanner?: { scan(): Promise<string>; cancel(): Promise<void> }
   /** macOS app: the native end of Circle's Chrome extension (src-tauri/src/chrome.rs). */
   chromeLink?: ChromeLinkHost
+  /**
+   * Desktop app: catches an OAuth redirect on this device's loopback (src-tauri/src/oauth.rs).
+   * Needed when the server is reached only through the end-to-end relay: the browser cannot reach
+   * it, so the provider comes back to the device, which passes the address on as if pasted
+   * (POST /v1/connectors/:id/finish), through the encrypted tunnel.
+   */
+  oauthLoopback?: {
+    /** Starts listening on a free 127.0.0.1 port; its number. */
+    listen(): Promise<number>
+    /** The redirect's query string, once the browser arrives (rejects after a timeout). */
+    wait(port: number): Promise<string>
+    /** Shows the outcome in the browser tab and stops listening. */
+    reply(port: number, ok: boolean, message: string): Promise<void>
+  }
 }
+
+/** The redirect the provider sends the browser to when the device catches it itself. */
+const loopbackRedirect = (port: number) => `http://127.0.0.1:${port}/oauth/callback`
 
 export type ChromeLinkEvent = { kind: 'open'; conn: number } | { kind: 'frame'; conn: number; line: string } | { kind: 'close'; conn: number }
 
@@ -132,6 +149,26 @@ export async function createBridge(host: Host): Promise<CircleBridge> {
     papers: client.papers(),
     feeds: client.feeds(),
   })
+
+  /**
+   * Waits for the provider's redirect on the loopback port, passes the address on like a pasted
+   * one, and shows the outcome in the browser tab. The settings pane sees it by polling connectors.
+   */
+  const finishOnDevice = async (loopback: NonNullable<Host['oauthLoopback']>, id: string, port: number) => {
+    let query: string
+    try {
+      query = await loopback.wait(port)
+    } catch (error) {
+      console.warn('connector authorization ended without a callback:', error)
+      return
+    }
+    try {
+      const done = await client.finishConnect(id, `${loopbackRedirect(port)}?${query}`)
+      await loopback.reply(port, true, `${done.name} 已连接到 Circle（${done.account}）。`)
+    } catch (error) {
+      await loopback.reply(port, false, (error as Error).message || '连接没有完成。').catch(() => {})
+    }
+  }
 
   /** The account's token, for pairing through its own relay only: a pairing code can name any server. */
   const relayToken = async (code: string): Promise<string | undefined> => {
@@ -316,11 +353,19 @@ export async function createBridge(host: Host): Promise<CircleBridge> {
     revoke: id => client.revoke(id),
     connectors: () => client.connectors(),
     connect: async id => {
-      const started = await client.connectConnector(id)
-      // Only ever hand the browser an https consent page from the server.
-      if (new URL(started.url).protocol !== 'https:') throw new Error('服务器给的授权地址不安全，没有打开。')
-      await host.openUrl(started.url)
-      return started
+      const loopback = client.endToEnd ? host.oauthLoopback : undefined
+      const port = loopback ? await loopback.listen() : undefined
+      try {
+        const started = await client.connectConnector(id, port === undefined ? undefined : loopbackRedirect(port))
+        // Only ever hand the browser an https consent page from the server.
+        if (new URL(started.url).protocol !== 'https:') throw new Error('服务器给的授权地址不安全，没有打开。')
+        await host.openUrl(started.url)
+        if (loopback && port !== undefined) void finishOnDevice(loopback, id, port)
+        return started
+      } catch (error) {
+        if (loopback && port !== undefined) void loopback.reply(port, false, '').catch(() => {})
+        throw error
+      }
     },
     disconnect: id => client.disconnectConnector(id),
     importOAuthClient: (id, file) => client.importOAuthClient(id, file),
