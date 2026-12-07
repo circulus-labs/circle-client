@@ -193,7 +193,15 @@ export function Feeds({ feed, connected, onAsk }: { feed: FeedsResponse; connect
                 {columns.map((column, i) => (
                   <div className="feeds-column" key={i} style={{ gap: gap + 6 }}>
                     {column.map(item => (
-                      <Tile key={item.id} item={item} onOpen={() => setOpenId(item.id)} onLike={() => void patch(item, { liked: !item.liked })} />
+                      <Tile
+                        key={item.id}
+                        item={item}
+                        onOpen={() => {
+                          setOpenId(item.id)
+                          api.markFeedOpened(item.id)
+                        }}
+                        onLike={() => void patch(item, { liked: !item.liked })}
+                      />
                     ))}
                   </div>
                 ))}

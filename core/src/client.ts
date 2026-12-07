@@ -131,6 +131,8 @@ export class CircleClient extends Emitter<ClientEvents> {
   private feedFetch: { again: boolean } | undefined
   /** Likes and hides sent but not yet answered: laid over pages fetched meanwhile, which may predate them. */
   private readonly feedPatches = new Map<string, FeedPatch>()
+  /** Items whose opening was already sent (or is in flight). */
+  private readonly feedOpened = new Set<string>()
   /** Pictures already fetched, by item id (object URLs are the platform's business). */
   private readonly feedImages = new Map<string, Promise<{ data: ArrayBuffer; mimeType: string }>>()
 
@@ -213,6 +215,22 @@ export class CircleClient extends Emitter<ClientEvents> {
     const page = await this.api().feeds(last.createdAt)
     const known = new Set(this.feed.items.map(i => i.id))
     this.setFeed({ items: [...this.feed.items, ...page.items.filter(i => !known.has(i.id))], more: page.more, state: page.state })
+  }
+
+  /**
+   * The user opened an item: tells the server once, quietly (the agent learns what the user
+   * reads; nothing on screen changes and a failure is ignored).
+   */
+  markFeedOpened(id: string): void {
+    const item = this.feed.items.find(i => i.id === id)
+    if (!item || item.openedAt !== undefined || this.feedOpened.has(id)) return
+    this.feedOpened.add(id)
+    void this.api()
+      .patchFeedItem(id, { opened: true })
+      .then(updated => {
+        this.feed = { ...this.feed, items: this.feed.items.map(i => (i.id === id ? { ...i, openedAt: updated.openedAt } : i)) }
+      })
+      .catch(() => this.feedOpened.delete(id))
   }
 
   /** Likes or hides an item: shown at once, rolled back if the server refuses. */
