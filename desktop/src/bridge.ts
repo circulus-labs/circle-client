@@ -216,6 +216,8 @@ export interface CircleBridge {
   refreshFeeds(): Promise<void>
   loadMoreFeeds(): Promise<void>
   patchFeedItem(id: string, patch: FeedPatch): Promise<FeedItem | undefined>
+  /** The user opened an item (sent once, quietly; the agent learns what the user reads). */
+  markFeedOpened(id: string): void
   feedImage(id: string): Promise<{ data: ArrayBuffer; mimeType: string }>
   settings(): Promise<SettingsResponse>
   updateSettings(patch: SettingsPatch): Promise<SettingsResponse>

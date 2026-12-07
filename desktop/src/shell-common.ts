@@ -420,6 +420,7 @@ export async function createBridge(host: Host): Promise<CircleBridge> {
     refreshFeeds: () => client.refreshFeeds(),
     loadMoreFeeds: () => client.loadMoreFeeds(),
     patchFeedItem: (id, patch) => client.patchFeedItem(id, patch),
+    markFeedOpened: id => client.markFeedOpened(id),
     feedImage: id => client.feedImage(id),
     paperPdf: id => client.paperPdf(id),
     paperDocument: (kind, name) => client.paperDocument(kind, name),
