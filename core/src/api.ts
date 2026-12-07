@@ -2,6 +2,7 @@
 import type {
   Attachment,
   ConnectorInfo,
+  ConnectRequest,
   ConnectResponse,
   ConnectorFinished,
   ConnectorFinishRequest,
@@ -93,9 +94,14 @@ export class GatewayApi {
     return (await this.request<{ connectors: ConnectorInfo[] }>('GET', '/v1/connectors')).connectors
   }
 
-  /** Starts authorizing a connector; open the returned URL in the user's browser. */
-  connect(id: string): Promise<ConnectResponse> {
-    return this.request('POST', `/v1/connectors/${encodeURIComponent(id)}/connect`)
+  /**
+   * Starts authorizing a connector; open the returned URL in the user's browser. With a
+   * `redirectUri` (the device's own loopback) the provider comes back to the device, which passes
+   * the address on to finishConnect().
+   */
+  connect(id: string, redirectUri?: string): Promise<ConnectResponse> {
+    const body: ConnectRequest | undefined = redirectUri === undefined ? undefined : { redirectUri }
+    return this.request('POST', `/v1/connectors/${encodeURIComponent(id)}/connect`, body)
   }
 
   /** Sets how one of a connector's tools may run; returns the connector's updated info. */

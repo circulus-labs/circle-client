@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { CircleClient } from '../dist/index.js'
 import { Endpoint } from '../../../circle-gateway/gateway/dist/endpoint.js'
 import { Relay } from '../../../circle-gateway/gateway/dist/relay.js'
+import { Connectors, GOOGLE } from '../../../circle-gateway/gateway/dist/connectors.js'
 import { fakeAgent, startGateway, until } from '../../../circle-gateway/gateway/test/helpers.js'
 
 function memoryPlatform() {
@@ -31,10 +32,10 @@ function memoryPlatform() {
   }
 }
 
-async function stack() {
+async function stack(gatewayOptions) {
   const relay = new Relay({ database: ':memory:', host: '127.0.0.1', port: 0, agentTokens: ['relay-cred'], version: 'test', keepaliveMs: 0 })
   const relayUrl = await relay.start()
-  const gw = await startGateway()
+  const gw = await startGateway(gatewayOptions)
   const agent = await fakeAgent(gw)
   const dir = mkdtempSync(join(tmpdir(), 'circle-core-e2e-'))
   const endpoint = new Endpoint({
@@ -99,6 +100,50 @@ test('pairs with a pairing code, chats, uses the HTTP API and comes back after a
     again.send('after restart')
     await until(() => again.items().some(i => i.kind === 'assistant' && i.text === 'echo: after restart'))
     again.stop()
+  } finally {
+    client.stop()
+    await s.stop()
+  }
+})
+
+test('connects Gmail with the redirect caught on the device and handed over through the tunnel', async () => {
+  // A stand-in for Google: exchanges one code, knows one account.
+  const exchanges = []
+  const google = async (url, init = {}) => {
+    const form = init.body instanceof URLSearchParams ? Object.fromEntries(init.body) : {}
+    if (url === GOOGLE.token) {
+      exchanges.push(form)
+      return form.code === 'good-code'
+        ? Response.json({ access_token: 'at', expires_in: 3600, refresh_token: 'rt', scope: 'https://www.googleapis.com/auth/gmail.modify' })
+        : Response.json({ error: 'invalid_grant' }, { status: 400 })
+    }
+    if (url === GOOGLE.gmailProfile) return Response.json({ emailAddress: 'me@example.com' })
+    throw new Error(`unexpected request to ${url}`)
+  }
+  const client_ = { clientId: 'cid.apps.googleusercontent.com', clientSecret: 'not-secret-for-desktop', type: 'installed' }
+  const s = await stack({ connectors: store => new Connectors({ store, key: Buffer.alloc(32, 1), google: client_, fetch: google }) })
+  const client = new CircleClient(memoryPlatform())
+  try {
+    await client.start()
+    assert.equal(client.endToEnd, false)
+    await client.pairE2E(s.endpoint.createPairing().code, 'Test Mac')
+    assert.equal(client.endToEnd, true)
+
+    const redirectUri = 'http://127.0.0.1:53682/oauth/callback'
+    const started = await client.connectConnector('gmail', redirectUri)
+    const q = new URL(started.url).searchParams
+    assert.equal(q.get('redirect_uri'), redirectUri, 'Google sends the browser back to the device, not to the relay')
+
+    // The device passes the address it caught on, like a pasted one (POST /v1/connectors/:id/finish).
+    const done = await client.finishConnect('gmail', `${redirectUri}?state=${q.get('state')}&code=good-code`)
+    assert.deepEqual(done, { name: 'Gmail', account: 'me@example.com' })
+    assert.equal(exchanges.at(-1).redirect_uri, redirectUri)
+    const gmail = (await client.connectors()).find(c => c.id === 'gmail')
+    assert.equal(gmail.status, 'connected')
+    assert.equal(gmail.account, 'me@example.com')
+
+    await assert.rejects(client.finishConnect('gmail', `${redirectUri}?state=${q.get('state')}&code=good-code`), /失效/)
+    await assert.rejects(client.connectConnector('gmail', 'https://evil.example/cb'), /redirectUri/)
   } finally {
     client.stop()
     await s.stop()
