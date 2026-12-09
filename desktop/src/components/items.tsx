@@ -22,6 +22,8 @@ export interface ItemContext {
   onView: (attachment: Attachment) => void
   /** Opens a sidebar panel, e.g. 目标 from a to-do that came due. */
   onOpenPanel: (id: PanelId) => void
+  /** Draw a torn-receipt line where the conversation was compacted (Settings → 模型 → 压缩). */
+  compactDivider: boolean
 }
 
 export function TimelineRow({ item, ctx }: { item: TimelineItem; ctx: ItemContext }) {
@@ -86,6 +88,15 @@ export function TimelineRow({ item, ctx }: { item: TimelineItem; ctx: ItemContex
     }
     case 'subagent':
       return <Subagent item={item} title={title} />
+    case 'compacted':
+      if (!ctx.compactDivider) return null
+      return (
+        <div className="row compact-tear" role="separator" title={`${title}${item.tokens ? ` · 约 ${Math.round(item.tokens / 1000)}k tokens 收进了摘要` : ''}`}>
+          <span className="compact-tear-label">{item.trigger === 'idle' ? '你离开了一阵，前面的对话已整理成摘要' : '对话太长，前面的部分已整理成摘要'}</span>
+        </div>
+      )
+    case 'recap':
+      return <Recap item={item} title={title} />
     case 'notice':
       return (
         <div className={`row notice ${item.level === 'info' ? '' : item.level === 'error' ? 'error' : 'warn'}`} title={title}>
@@ -95,6 +106,21 @@ export function TimelineRow({ item, ctx }: { item: TimelineItem; ctx: ItemContex
     default:
       return null
   }
+}
+
+/** The 回顾 plugin's report on the user's accounts, written while they were away. */
+function Recap({ item, title }: { item: Item<'recap'>; title: string }) {
+  return (
+    <div className="row recap" title={title}>
+      <div className="recap-head">
+        <SparkIcon />
+        <span className="recap-kind">回顾</span>
+        <strong className="recap-title">{item.title}</strong>
+      </div>
+      <div className="markdown" dangerouslySetInnerHTML={{ __html: markdown(item.text) }} />
+      {item.sources?.length ? <div className="recap-sources">看了：{item.sources.join('、')} · 只读</div> : null}
+    </div>
+  )
 }
 
 const MAIL_ITEM_LABEL: Record<MailItemKind, string> = { deadline: '截止', bill: '账单', renewal: '到期', appointment: '预约' }

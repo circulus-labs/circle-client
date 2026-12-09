@@ -164,6 +164,14 @@ export const ConnectorIcon = ({ id }: { id: string }) => (
         <path fill="#FBBC04" d="M197.818 17.504V93.14L256 49.504V26.231c0-21.585-24.64-33.89-41.89-20.945l-16.292 12.218Z" />
         <path fill="#C5221F" d="M0 49.504l26.759 20.07L58.182 93.14V17.504L41.89 5.286C24.61-7.66 0 4.646 0 26.23v23.273Z" />
       </svg>
+    ) : MONOGRAMS[id] ? (
+      // A plain monogram, not the service's logo.
+      <svg viewBox="0 0 32 32" aria-hidden="true">
+        <rect x="3" y="3" width="26" height="26" rx="7" fill={MONOGRAMS[id]![1]} />
+        <text x="16" y="21" textAnchor="middle" fontSize={MONOGRAMS[id]![0].length > 1 ? 11 : 15} fontWeight="700" fill="#fff" fontFamily="system-ui, sans-serif">
+          {MONOGRAMS[id]![0]}
+        </text>
+      </svg>
     ) : (
       <svg viewBox="0 0 32 32" aria-hidden="true">
         <rect x="6" y="6" width="20" height="20" rx="5" fill="none" stroke="#80868b" strokeWidth="2" />
@@ -171,6 +179,12 @@ export const ConnectorIcon = ({ id }: { id: string }) => (
     )}
   </span>
 )
+
+const MONOGRAMS: Record<string, [string, string]> = {
+  github: ['GH', '#24292f'],
+  notion: ['N', '#37352f'],
+  huggingface: ['HF', '#e8a317'],
+}
 
 /**
  * The Circle mark: a disc drawn only by its highlight (upper left) and its shadow (lower

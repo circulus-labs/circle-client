@@ -54,6 +54,10 @@ export type TimelineItem =
       summary?: string
       endedAt?: number
     }
+  /** The conversation was compacted: older turns were folded into a summary (drawn as a torn-receipt line). */
+  | { key: string; kind: 'compacted'; time: number; trigger: 'idle' | 'auto'; items?: number; tokens?: number }
+  /** The 回顾 plugin's recap of the user's connected accounts, written while they were away. */
+  | { key: string; kind: 'recap'; time: number; title: string; text: string; sources?: string[] }
   | {
       key: string
       kind: 'notice'
@@ -210,6 +214,19 @@ export class Timeline {
         if (event.summary) item.summary = event.summary
         return [item]
       }
+      case 'compacted':
+        return [
+          this.push({
+            key: `e:${event.seq}`,
+            kind: 'compacted',
+            time,
+            trigger: event.trigger,
+            ...(event.items !== undefined ? { items: event.items } : {}),
+            ...(event.tokens !== undefined ? { tokens: event.tokens } : {}),
+          }),
+        ]
+      case 'recap':
+        return [this.push({ key: `e:${event.seq}`, kind: 'recap', time, title: event.title, text: event.text, ...(event.sources?.length ? { sources: event.sources } : {}) })]
       case 'notice':
         return [
           this.push({

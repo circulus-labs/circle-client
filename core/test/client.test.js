@@ -541,3 +541,14 @@ test('timeline: a subagent is one item from start to finish, and survives a turn
   assert.equal(t.get('subagent:child-2').description, 'Look up flights')
   assert.equal(t.list().filter(i => i.kind === 'subagent').length, 2)
 })
+
+test('timeline: compaction and recap events become their own items', () => {
+  const t = new Timeline()
+  const [c] = t.apply({ seq: 1, time: 10, kind: 'compacted', trigger: 'idle', items: 40, tokens: 52000 })
+  assert.deepEqual(c, { key: 'e:1', kind: 'compacted', time: 10, trigger: 'idle', items: 40, tokens: 52000 })
+  const [r] = t.apply({ seq: 2, time: 11, kind: 'recap', title: '昨晚', text: '- a', sources: ['GitHub'] })
+  assert.equal(r.kind, 'recap')
+  assert.equal(r.title, '昨晚')
+  assert.deepEqual(r.sources, ['GitHub'])
+  assert.equal(t.list().length, 2)
+})

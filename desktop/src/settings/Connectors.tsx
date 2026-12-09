@@ -7,6 +7,7 @@ import { api, ask, cleanError, type ConnectorInfo, type ConnectorTool, type Tool
 import { timeOf } from '../format'
 import { ConnectorIcon, MoreIcon, SearchIcon } from '../icons'
 import { useToast } from '../toasts'
+import { Extensions } from './Extensions'
 import { Switch } from './Plugins'
 
 export interface ConnectorsHead {
@@ -14,7 +15,7 @@ export interface ConnectorsHead {
   back: () => void
 }
 
-const PROVIDERS: Record<string, string> = { google: 'Google' }
+const PROVIDERS: Record<string, string> = { google: 'Google', github: 'GitHub', notion: 'Notion', huggingface: 'Hugging Face' }
 const POLICY_LABELS: Record<ToolPolicy, string> = { allow: '允许', ask: '先问我', deny: '不允许' }
 
 /** An authorization waiting in the browser. */
@@ -25,7 +26,18 @@ interface Connecting {
   until: number
 }
 
-export function Connectors({ active, onHead }: { active: boolean; onHead: (head: ConnectorsHead | null) => void }) {
+export function Connectors({
+  active,
+  onHead,
+  installing = false,
+  onInstallClose = () => {},
+}: {
+  active: boolean
+  onHead: (head: ConnectorsHead | null) => void
+  /** The pane head's "+" is open: show the install form. */
+  installing?: boolean
+  onInstallClose?: () => void
+}) {
   const toast = useToast()
   const [list, setList] = useState<ConnectorInfo[] | Error | null>(null)
   const [query, setQuery] = useState('')
@@ -97,6 +109,11 @@ export function Connectors({ active, onHead }: { active: boolean; onHead: (head:
   const startConnect = async (c: ConnectorInfo) => {
     if (connecting) return
     setMenu(null)
+    // A token connector has no browser authorization: its page asks for the token.
+    if (c.auth === 'token') {
+      setDetailId(c.id)
+      return
+    }
     try {
       const started = await api.connect(c.id)
       setConnecting({ id: c.id, name: c.name, previous: c.connectedAt ?? 0, until: Date.now() + Math.max(started.expiresAt - Date.now(), 60_000) })
@@ -107,7 +124,11 @@ export function Connectors({ active, onHead }: { active: boolean; onHead: (head:
 
   const disconnect = async (c: ConnectorInfo) => {
     setMenu(null)
-    if (!(await ask(`断开 ${c.name}？服务器会撤销授权，agent 之后就用不了它了。`))) return
+    const question =
+      c.auth === 'token'
+        ? `断开 ${c.name}？Circle 会删掉保存的 token，agent 之后就用不了它了。你在 ${c.name} 上建的 token 还在，不用了可以去那里删掉。`
+        : `断开 ${c.name}？服务器会撤销授权，agent 之后就用不了它了。`
+    if (!(await ask(question))) return
     try {
       await api.disconnect(c.id)
       toast('info', `${c.name} 已断开`)
@@ -183,6 +204,7 @@ export function Connectors({ active, onHead }: { active: boolean; onHead: (head:
     const rest = list.filter(c => c.status === 'disconnected' && matches(c))
     body = (
       <>
+        <Extensions kind="connector" active={active} installing={installing} onInstallClose={onInstallClose} />
         <h4 className="conn-section">你的连接器</h4>
         {mine.length ? (
           <ul className="conn-list">
@@ -230,7 +252,7 @@ export function Connectors({ active, onHead }: { active: boolean; onHead: (head:
                           </button>
                           {c.available && (
                             <button type="button" role="menuitem" onClick={() => startConnect(c)}>
-                              {c.status === 'expired' || c.outdated ? '重新连接' : '换个账号连接'}
+                              {c.auth === 'token' ? '换一个 token' : c.status === 'expired' || c.outdated ? '重新连接' : '换个账号连接'}
                             </button>
                           )}
                           <button type="button" role="menuitem" className="danger" onClick={() => disconnect(c)}>
@@ -283,7 +305,7 @@ export function Connectors({ active, onHead }: { active: boolean; onHead: (head:
           <p className="conn-empty">{q ? '没有匹配的连接器。' : '能连的都连上了。'}</p>
         )}
         {pendingHint}
-        <p className="muted small conn-note">连接后，授权留在服务器上；agent 用到时才拿一个短期令牌。更多连接器会陆续加入。</p>
+        <p className="muted small conn-note">连接后，授权留在服务器上；agent 用到时才拿一个短期令牌。右上角的 + 可以从 npm、GitHub 或本地文件夹添加别的连接器。</p>
       </>
     )
   }
@@ -358,7 +380,7 @@ function Detail({
           <div className="conn-meta">
             {c.status === 'expired' ? (
               <>
-                <span className="tag warn">授权已失效</span> {c.account ?? ''}
+                <span className="tag warn">{c.auth === 'token' ? 'token 失效了' : '授权已失效'}</span> {c.account ?? ''}
               </>
             ) : c.status === 'connected' ? (
               [c.account, c.connectedAt ? `连接于 ${timeOf(c.connectedAt)}` : ''].filter(Boolean).join(' · ')
@@ -374,13 +396,13 @@ function Detail({
             waiting
           ) : (
             <>
-              {c.available && c.status === 'disconnected' && (
+              {c.available && c.status === 'disconnected' && c.auth !== 'token' && (
                 <button type="button" className="primary small" disabled={busy} onClick={() => onConnect(c)}>
                   连接
                 </button>
               )}
               {/* An outdated grant gets its own "重新授权" notice below instead. */}
-              {c.available && c.status !== 'disconnected' && !c.outdated && (
+              {c.available && c.status !== 'disconnected' && !c.outdated && c.auth !== 'token' && (
                 <button type="button" className="ghost small" disabled={busy} onClick={() => onConnect(c)}>
                   重新连接
                 </button>
@@ -403,6 +425,7 @@ function Detail({
         </div>
       )}
       {pendingHint}
+      {c.auth === 'token' && <TokenSetup c={c} onConnected={onClientImported} />}
       {!c.available && <OAuthSetup c={c} onImported={onClientImported} />}
       {c.oauthClient && (
         <div className="oauth-client-line">
@@ -424,6 +447,89 @@ function Detail({
       <ToolPermissions tools={c.tools ?? []} onPolicy={(tool, policy) => onPolicy(c, tool, policy)} />
       <p className="muted small conn-note">设为「允许」的写入和删除，仍会先经过自动审查，看起来可疑的操作还是会问你。设为「不允许」的功能，agent 看不到。</p>
     </>
+  )
+}
+
+/**
+ * A token connector (GitHub, Notion, Hugging Face): the user makes a personal token at the
+ * service, following the steps, and pastes it here. Circle registers no app there. The token goes
+ * to the server, which checks it and keeps it sealed; this device does not keep it.
+ */
+function TokenSetup({ c, onConnected }: { c: ConnectorInfo; onConnected: (c: ConnectorInfo) => void }) {
+  const toast = useToast()
+  const [open, setOpen] = useState(c.status === 'disconnected')
+  const [token, setToken] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => setOpen(c.status === 'disconnected'), [c.status])
+
+  const submit = async () => {
+    if (!token.trim()) return
+    setBusy(true)
+    try {
+      const updated = await api.setConnectorToken(c.id, token.trim())
+      setToken('')
+      onConnected(updated)
+      toast('info', `${c.name} 已连接${updated.account ? `（${updated.account}）` : ''}`)
+    } catch (error) {
+      toast('error', cleanError(error))
+    }
+    setBusy(false)
+  }
+
+  if (!open)
+    return (
+      <div className="oauth-client-line">
+        <span>用的是你自己建的 token{c.status === 'expired' ? '，它已经失效了' : ''}。</span>
+        <button type="button" className="link" onClick={() => setOpen(true)}>
+          换一个
+        </button>
+      </div>
+    )
+  return (
+    <div className="token-setup">
+      {c.tokenHelp && (
+        <ol className="oauth-steps">
+          {c.tokenHelp.steps.map((step, i) => (
+            <li key={i}>
+              {i === 0 ? (
+                <>
+                  {step}（<a href={c.tokenHelp!.url}>打开页面</a>）
+                </>
+              ) : (
+                step
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+      <form
+        className="token-form"
+        onSubmit={event => {
+          event.preventDefault()
+          void submit()
+        }}
+      >
+        <input
+          className="inline-input"
+          type="password"
+          autoComplete="off"
+          spellCheck={false}
+          placeholder={c.tokenHelp?.placeholder ?? '粘贴 token'}
+          aria-label={`${c.name} 的 token`}
+          value={token}
+          onChange={e => setToken(e.target.value)}
+        />
+        <button type="submit" className="primary small" disabled={busy || !token.trim()}>
+          {busy ? '检查中…' : c.status === 'disconnected' ? '连接' : '更换'}
+        </button>
+        {c.status !== 'disconnected' && (
+          <button type="button" className="ghost small" disabled={busy} onClick={() => (setOpen(false), setToken(''))}>
+            取消
+          </button>
+        )}
+      </form>
+      <p className="muted small conn-note">Circle 不在 {c.name} 注册任何应用：token 是你自己建的，权限也由你定。它只存在你的 Circle 服务器上（加密），这台设备不保留；断开时 Circle 会删掉它。</p>
+    </div>
   )
 }
 

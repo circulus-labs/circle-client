@@ -54,6 +54,9 @@ import {
   type SettingsResponse,
   type ToolPolicy,
   type PluginInfo,
+  type ExtensionInfo,
+  type ExtensionInstallRequest,
+  type ExtensionsResponse,
 } from '@circle/protocol'
 import { ApiError, GatewayApi } from './api.js'
 import { E2EClient, decodePairingCode, fingerprint, type DeviceState } from '@circle/e2e'
@@ -574,6 +577,26 @@ export class CircleClient extends Emitter<ClientEvents> {
 
   setToolPolicy(id: string, tool: string, policy: ToolPolicy): Promise<ConnectorInfo> {
     return this.api().setToolPolicy(id, tool, policy)
+  }
+
+  setConnectorToken(id: string, token: string): Promise<ConnectorInfo> {
+    return this.api().setConnectorToken(id, token)
+  }
+
+  extensions(): Promise<ExtensionsResponse> {
+    return this.api().extensions()
+  }
+
+  installExtension(request: ExtensionInstallRequest): Promise<ExtensionInfo> {
+    return this.api().installExtension(request)
+  }
+
+  setExtensionEnabled(id: string, enabled: boolean): Promise<ExtensionInfo> {
+    return this.api().setExtensionEnabled(id, enabled)
+  }
+
+  removeExtension(id: string): Promise<void> {
+    return this.api().removeExtension(id)
   }
 
   importOAuthClient(id: string, file: OAuthClientFile): Promise<ConnectorInfo> {

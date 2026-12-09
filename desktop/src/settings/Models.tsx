@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { CUSTOM_PROVIDER_APIS, customKeyName, parseCustomProvider } from '@circle/client-core'
 import { api, ask, tell, cleanError, type CustomProvider, type ModelInfo, type ModelsResponse, type ProviderInfo, type ReasoningEffort, type SettingsResponse } from '../bridge'
 import { useToast } from '../toasts'
+import { Switch } from './Plugins'
 
 const EFFORT_LABELS: Record<ReasoningEffort, string> = {
   off: '关闭',
@@ -232,18 +233,36 @@ const COMPACT_POINTS: CompactAt[] = [300_000, 400_000, 500_000, 1_000_000]
  * When a long conversation is summarised to make room. Earlier means cheaper, faster turns (and
  * scheduled tasks in subagents stay small); later keeps more of the conversation word for word.
  */
-function Compaction({ settings, catalog, onSave }: { settings: SettingsResponse; catalog: ModelsResponse | null; onSave: (patch: { compactAt: CompactAt | null }, done: string) => Promise<boolean> }) {
+type CompactPatch = { compactAt?: CompactAt | null; idleCompactHours?: IdleHours | null; compactModel?: string | null; compactDivider?: boolean | null }
+type IdleHours = NonNullable<SettingsResponse['idleCompactHours']>
+const IDLE_HOURS: IdleHours[] = [1, 2, 4, 8, 12, 24]
+const SAME_MODEL = ''
+
+function Compaction({ settings, catalog, onSave }: { settings: SettingsResponse; catalog: ModelsResponse | null; onSave: (patch: CompactPatch, done: string) => Promise<boolean> }) {
   const [saving, setSaving] = useState(false)
   const value = settings.compactAt ?? ''
   const { provider, model } = split(settings.model)
   const window = catalog?.providers.find(p => p.id === provider)?.models.find(m => m.id === model)?.contextWindow
+  const idle = settings.idleCompactHours ?? 4
+  const summaryModel = settings.compactModel ?? SAME_MODEL
+  const divider = settings.compactDivider !== false
+  const listed = (catalog?.providers ?? []).some(p => p.models.some(m => `${p.id}/${m.id}` === summaryModel))
 
-  const pick = async (next: string) => {
+  const apply = async (patch: CompactPatch, done: string) => {
     setSaving(true)
-    const at = next === '' ? null : (Number(next) as CompactAt)
-    await onSave({ compactAt: at }, at === null ? '上下文压缩已恢复默认，agent 会在空闲时重启生效' : `上下文到 ${tokens(at)} 时压缩，agent 会在空闲时重启生效`)
+    await onSave(patch, done)
     setSaving(false)
   }
+  const pick = (next: string) => {
+    const at = next === '' ? null : (Number(next) as CompactAt)
+    return apply({ compactAt: at }, at === null ? '上下文压缩已恢复默认，agent 会在空闲时重启生效' : `上下文到 ${tokens(at)} 时压缩，agent 会在空闲时重启生效`)
+  }
+  const pickIdle = (next: string) => {
+    const hours = Number(next) as IdleHours
+    return apply({ idleCompactHours: hours === 4 ? null : hours }, hours === 0 ? '离开后不再自动压缩' : `离开 ${hours} 小时后自动压缩`)
+  }
+  const pickModel = (next: string) =>
+    apply({ compactModel: next === SAME_MODEL ? null : next }, next === SAME_MODEL ? '摘要改回由对话模型来写' : `摘要改由 ${next} 来写，agent 会在空闲时重启生效`)
 
   return (
     <>
@@ -260,9 +279,41 @@ function Compaction({ settings, catalog, onSave }: { settings: SettingsResponse;
             ))}
           </select>
         </label>
+        <label className="row-item">
+          <span className="label">离开后压缩</span>
+          <select className="policy wide" value={idle} disabled={saving} onChange={e => void pickIdle(e.target.value)}>
+            {IDLE_HOURS.map(h => (
+              <option key={h} value={h}>
+                离开 {h} 小时后{h === 4 ? '（默认）' : ''}
+              </option>
+            ))}
+            <option value={0}>不自动压缩</option>
+          </select>
+        </label>
+        <label className="row-item">
+          <span className="label">写摘要的模型</span>
+          <select className="policy wide" value={summaryModel} disabled={saving} onChange={e => void pickModel(e.target.value)}>
+            <option value={SAME_MODEL}>和对话相同（默认）</option>
+            {!listed && summaryModel !== SAME_MODEL && <option value={summaryModel}>{summaryModel}</option>}
+            {(catalog?.providers ?? []).map(p => (
+              <optgroup key={p.id} label={p.name}>
+                {p.models.map(m => (
+                  <option key={m.id} value={`${p.id}/${m.id}`}>
+                    {modelLabel(m)}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </label>
+        <div className="row-item">
+          <span className="label">在对话里画一道撕痕</span>
+          <Switch label="压缩处的撕痕" on={divider} onChange={async on => void (await onSave({ compactDivider: on ? null : false }, on ? '压缩的地方会画一道撕痕' : '不再画撕痕'))} />
+        </div>
       </div>
       <p className="field-hint">
         对话越过这个长度时，较早的部分会被总结成一段摘要，最近的对话原样保留。压得早，每轮更快更省、子任务也不容易撑满；压得晚，记得的原话更多。
+        你离开一阵之后（从你最后一条消息算），Circle 也会趁空闲先压缩一次，回来时第一条消息就从短的上下文开始。写摘要默认用对话模型（能复用它的缓存）；换成便宜的模型更省，但摘要可能粗一些。
         {settings.compactAt && window && settings.compactAt >= window * 0.9 ? ` 当前模型的窗口是 ${tokens(window)}，会在装满之前就压缩。` : ''}
       </p>
     </>

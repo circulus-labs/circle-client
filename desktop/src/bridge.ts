@@ -55,6 +55,11 @@ import type {
   SettingsResponse,
   TimelineItem,
   ToolPolicy,
+  ExtensionInfo,
+  ExtensionInstallRequest,
+  ExtensionsResponse,
+  ExtensionKind,
+  ExtensionSource,
 } from '@circle/client-core'
 
 export type {
@@ -107,6 +112,10 @@ export type {
   SettingsResponse,
   TimelineItem,
   ToolPolicy,
+  ExtensionInfo,
+  ExtensionInstallRequest,
+  ExtensionKind,
+  ExtensionSource,
 }
 
 export interface AppState {
@@ -202,6 +211,13 @@ export interface CircleBridge {
   setConnectorWatch(id: string, body: MailWatchRequest): Promise<ConnectorInfo>
   finishConnect(id: string, url: string): Promise<ConnectorFinished>
   setToolPolicy(id: string, tool: string, policy: ToolPolicy): Promise<ConnectorInfo>
+  /** Connects a token connector (GitHub, Notion, Hugging Face) with the user's own personal token. */
+  setConnectorToken(id: string, token: string): Promise<ConnectorInfo>
+  /** Plugin and connector packages the user installed (feature `extensions`). */
+  extensions(): Promise<ExtensionsResponse>
+  installExtension(request: ExtensionInstallRequest): Promise<ExtensionInfo>
+  setExtensionEnabled(id: string, enabled: boolean): Promise<ExtensionInfo>
+  removeExtension(id: string): Promise<void>
   plugins(): Promise<PluginInfo[]>
   setPluginEnabled(id: string, enabled: boolean): Promise<PluginInfo>
   setPluginToolPolicy(id: string, tool: string, policy: ToolPolicy): Promise<PluginInfo>

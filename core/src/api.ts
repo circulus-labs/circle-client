@@ -41,6 +41,11 @@ import type {
   SettingsResponse,
   ToolPolicy,
   ToolPolicyRequest,
+  ConnectorTokenRequest,
+  ExtensionInfo,
+  ExtensionInstallRequest,
+  ExtensionPatch,
+  ExtensionsResponse,
 } from '@circle/protocol'
 
 /** A failed request's reason: native fetch shells reject with a bare string, not an Error. */
@@ -132,6 +137,31 @@ export class GatewayApi {
   finishConnect(id: string, url: string): Promise<ConnectorFinished> {
     const body: ConnectorFinishRequest = { url }
     return this.request('POST', `/v1/connectors/${encodeURIComponent(id)}/finish`, body)
+  }
+
+  /** Connects a token connector (GitHub, Notion, Hugging Face) with the personal token the user made there. */
+  setConnectorToken(id: string, token: string): Promise<ConnectorInfo> {
+    const body: ConnectorTokenRequest = { token }
+    return this.request('PUT', `/v1/connectors/${encodeURIComponent(id)}/token`, body)
+  }
+
+  /** The plugin and connector packages the user installed (feature `extensions`). */
+  extensions(): Promise<ExtensionsResponse> {
+    return this.request('GET', '/v1/extensions')
+  }
+
+  /** Installs a package from npm, GitHub or a folder on the agent's computer; the agent restarts once idle. */
+  installExtension(request: ExtensionInstallRequest): Promise<ExtensionInfo> {
+    return this.request('POST', '/v1/extensions', request)
+  }
+
+  setExtensionEnabled(id: string, enabled: boolean): Promise<ExtensionInfo> {
+    const body: ExtensionPatch = { enabled }
+    return this.request('PUT', `/v1/extensions/${encodeURIComponent(id)}`, body)
+  }
+
+  async removeExtension(id: string): Promise<void> {
+    await this.request('DELETE', `/v1/extensions/${encodeURIComponent(id)}`)
   }
 
   async disconnect(id: string): Promise<void> {
