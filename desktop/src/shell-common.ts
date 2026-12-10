@@ -444,6 +444,7 @@ export async function createBridge(host: Host): Promise<CircleBridge> {
     setCredential: (name, value) => client.setCredential(name, value),
     deleteCredential: name => client.deleteCredential(name),
     models: () => client.models(),
+    discoverModels: request => client.discoverModels(request),
     signOut: async () => {
       await client.signOut()
       return state()

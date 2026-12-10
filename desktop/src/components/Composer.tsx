@@ -10,6 +10,7 @@ import { imeEnter } from '../ime'
 import { markLaunch } from '../launch'
 import { setReply, useReply, withQuote } from '../messages'
 import type { Pane } from '../settings/Settings'
+import { ModelMenu } from './ModelMenu'
 
 /** Slash commands: typed `/` opens the menu; each runs here instead of being sent to the agent. */
 interface SlashCommand {
@@ -342,6 +343,7 @@ export function Composer({ running, canDrop, onStop, onOpenSettings }: { running
             <PlusIcon />
           </button>
           <textarea ref={input} id="input" rows={1} placeholder="给 Circle 发消息" autoComplete="off" autoFocus value={text} onChange={e => setText(e.target.value)} onKeyDown={onKeyDown} onPaste={onPaste} />
+          <ModelMenu onManage={onOpenSettings ? () => onOpenSettings('models') : undefined} />
           {running && (
             <button type="button" className="stop" aria-label="停止" title="停止 agent 当前的工作" onClick={onStop}>
               <StopIcon />

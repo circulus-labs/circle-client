@@ -18,6 +18,8 @@ import type {
   HistoryResponse,
   InfoResponse,
   ModelsResponse,
+  ModelDiscoveryRequest,
+  ModelDiscoveryResponse,
   PairResponse,
   PaperDocument,
   PaperDocumentKind,
@@ -342,6 +344,11 @@ export class GatewayApi {
 
   models(): Promise<ModelsResponse> {
     return this.request('GET', '/v1/models')
+  }
+
+  /** Which models an endpoint serves (获取可用模型); a key in the request is used once and not kept. */
+  discoverModels(request: ModelDiscoveryRequest): Promise<ModelDiscoveryResponse> {
+    return this.request('POST', '/v1/models/discover', request)
   }
 
   /** GET /v1/papers: the agent's paper library, with its notes and translations. */
