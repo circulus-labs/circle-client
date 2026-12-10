@@ -29,6 +29,11 @@ import type {
   ModelInfo,
   ModelSettings,
   ModelsResponse,
+  ModelDiscoveryRequest,
+  ModelDiscoveryResponse,
+  ModelEntry,
+  ProviderOverride,
+  RetryMode,
   Paper,
   PaperDocument,
   PaperDocumentInfo,
@@ -88,6 +93,11 @@ export type {
   ModelInfo,
   ModelSettings,
   ModelsResponse,
+  ModelDiscoveryRequest,
+  ModelDiscoveryResponse,
+  ModelEntry,
+  ProviderOverride,
+  RetryMode,
   Paper,
   PaperDocument,
   PaperDocumentInfo,
@@ -250,6 +260,7 @@ export interface CircleBridge {
   setCredential(name: string, value: string): Promise<CredentialStatus>
   deleteCredential(name: string): Promise<CredentialStatus>
   models(): Promise<ModelsResponse>
+  discoverModels(request: ModelDiscoveryRequest): Promise<ModelDiscoveryResponse>
   /** Site credentials (feature "secrets"); values go in, never come back. */
   secrets(): Promise<SecretInfo[]>
   createSecret(input: SecretInput): Promise<SecretInfo>

@@ -44,6 +44,8 @@ import {
   type PushSubscriptionInput,
   type ModelSettings,
   type ModelsResponse,
+  type ModelDiscoveryRequest,
+  type ModelDiscoveryResponse,
   type PaperDocument,
   type PaperDocumentKind,
   type PapersResponse,
@@ -677,6 +679,10 @@ export class CircleClient extends Emitter<ClientEvents> {
 
   models(): Promise<ModelsResponse> {
     return this.api().models()
+  }
+
+  discoverModels(request: ModelDiscoveryRequest): Promise<ModelDiscoveryResponse> {
+    return this.api().discoverModels(request)
   }
 
   // ------------------------------------------------------------------ reminders

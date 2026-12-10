@@ -3373,40 +3373,6 @@ dialog .key-edit input {
 dialog .row-item input.inline-input:disabled {
   color: var(--muted);
 }
-.checkbox-row input {
-  width: 18px;
-  height: 18px;
-  accent-color: var(--accent);
-}
-.model-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-  margin-top: 10px;
-}
-.model-actions .field-hint {
-  flex: 1;
-  min-width: 0;
-  font-size: 12px;
-  color: var(--muted);
-}
-.model-actions .field-hint .warn {
-  color: var(--warn);
-}
-.endpoint-form .model-actions {
-  margin: 0;
-  padding: 10px 16px;
-  border-top: 1px solid var(--border);
-}
-.endpoint-form,
-.add-endpoint {
-  margin-top: 10px;
-}
-.endpoint-form > .conn-empty {
-  margin: 0;
-  padding: 0 16px 12px;
-}
 .key-row {
   align-items: flex-start;
 }
@@ -3430,9 +3396,274 @@ dialog .row-item input.inline-input:disabled {
 dialog .key-edit input {
   flex: 1;
 }
-button.link.show-all {
-  margin-top: 6px;
+/* models pane: provider cards, the add panel and the model catalog (Models.tsx) */
+.models-intro {
+  margin: 0 0 10px;
+}
+.provider-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.provider-card {
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--bg);
+  padding: 12px 14px 12px 18px;
+}
+.provider-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+}
+.provider-name {
+  font-size: 15px;
+  font-weight: 500;
+}
+.provider-spacer {
+  flex: 1;
+}
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+.status-dot.ok {
+  background: var(--online);
+}
+.status-dot.missing {
+  background: var(--danger);
+}
+button.add-provider {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+  padding: 14px;
+  border: 1.5px dashed var(--border);
+  border-radius: 20px;
+  color: var(--text);
+  font-size: 14px;
+}
+button.add-provider:hover {
+  background: var(--surface-2);
+}
+.provider-add {
+  margin-top: 10px;
+  padding: 14px 16px 14px;
+  border-radius: 20px;
+  background: var(--surface-2);
+}
+.seg {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+}
+.seg button {
+  padding: 5px 14px;
   font-size: 13px;
+  color: var(--muted);
+}
+.seg button.on {
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 500;
+  box-shadow: var(--shadow);
+}
+.form-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.provider-form {
+  margin-top: 4px;
+}
+dialog label.field {
+  display: flex;
+  flex-direction: column;
+  margin-top: 12px;
+  font-size: 13px;
+  font-weight: 500;
+}
+dialog label.field > input:not([type='checkbox']) {
+  margin-top: 5px;
+  padding: 7px 14px;
+  font-weight: 400;
+  font-size: 14px;
+}
+dialog label.field > input:disabled {
+  color: var(--muted);
+}
+dialog select.field-select {
+  margin-top: 5px;
+  padding: 7px 30px 7px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236f6b64' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center / 14px;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 400;
+  appearance: none;
+  max-width: 340px;
+}
+dialog label.field.check {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-weight: 400;
+}
+dialog label.field.check input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.field-note {
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.field-note.warn {
+  color: var(--warn);
+}
+.field-note.bad {
+  color: var(--danger);
+}
+.disclosure {
+  margin-top: 14px;
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}
+button.disclosure-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  border-radius: 0;
+  font-size: 13px;
+  font-weight: 500;
+}
+.chev {
+  display: inline-block;
+  transition: transform 0.15s;
+  font-size: 15px;
+  line-height: 1;
+}
+.chev.open {
+  transform: rotate(90deg);
+}
+.disclosure-body {
+  padding-bottom: 4px;
+}
+.model-catalog {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.model-catalog-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.model-catalog-title {
+  font-size: 13px;
+  font-weight: 500;
+}
+.model-catalog-head button.link {
+  font-size: 13px;
+  color: var(--muted);
+}
+.model-empty {
+  margin-top: 8px;
+  padding: 14px;
+  border: 1.5px dashed var(--border);
+  border-radius: 14px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+}
+.model-rows {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  max-height: 280px;
+  overflow-y: auto;
+}
+.model-row + .model-row {
+  margin-top: 6px;
+}
+.model-row-main {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+dialog .model-row-main input {
+  margin: 0;
+  padding: 5px 12px;
+  font-size: 13px;
+  min-width: 0;
+}
+dialog .model-row-main input.model-id {
+  flex: 1.2;
+  font-family: var(--mono, ui-monospace, monospace);
+}
+dialog .model-row-main input.model-name {
+  flex: 1;
+}
+.model-row-main button.icon {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  font-size: 16px;
+}
+.model-row-more {
+  display: flex;
+  gap: 10px;
+  padding: 0 70px 4px 0;
+}
+.model-row-more label.field {
+  flex: 1;
+  margin-top: 6px;
+}
+button.add-model {
+  margin-top: 10px;
+}
+.model-found {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  font-size: 13px;
+}
+.model-found-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.model-found ul {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.model-found label.field.check {
+  margin-top: 4px;
+  font-size: 13px;
+}
+.form-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
 }
 
 /* ---------- 文献 (papers) ---------- */
@@ -4950,4 +5181,123 @@ dialog.source-dialog::backdrop {
 .slash-desc {
   font-size: 13px;
   color: var(--muted);
+}
+
+/* model picker next to the composer (ModelMenu.tsx) */
+.model-menu {
+  position: relative;
+  flex: none;
+  align-self: flex-end;
+}
+button.model-trigger {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 40px;
+  max-width: 220px;
+  padding: 0 10px 0 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+button.model-trigger:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.model-trigger-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.model-trigger svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.model-pop {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 10px);
+  z-index: 30;
+  width: 300px;
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.12);
+}
+.model-pop-list {
+  max-height: 320px;
+  overflow-y: auto;
+}
+.model-pop-provider {
+  padding: 8px 10px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+button.model-pop-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 10px;
+  font-size: 14px;
+  text-align: left;
+}
+button.model-pop-item:hover {
+  background: var(--surface-2);
+}
+button.model-pop-item.on {
+  font-weight: 500;
+}
+.model-pop-empty {
+  padding: 12px 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.model-pop-efforts {
+  margin-top: 4px;
+  padding-top: 2px;
+  border-top: 1px solid var(--border);
+}
+.effort-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px 8px 6px;
+}
+.effort-chips button {
+  padding: 3px 12px;
+  border: 1px solid var(--border);
+  font-size: 13px;
+}
+.effort-chips button.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+button.model-pop-manage {
+  margin-top: 2px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 12px 12px;
+  font-size: 13px;
+  color: var(--muted);
+  text-align: left;
+}
+button.model-pop-manage:hover {
+  color: var(--text);
+}
+@media (max-width: 600px) {
+  button.model-trigger {
+    max-width: 120px;
+  }
 }
