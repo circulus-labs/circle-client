@@ -124,7 +124,10 @@ function ModelPicker({ settings, catalog, onSave }: { settings: SettingsResponse
   // Typing replaces the model; an unlisted current model stays until something is typed.
   const modelId = choice === OTHER ? typed.trim() || (listed ? '' : model) : model
   const ref = provider ? `${provider}/${modelId}` : modelId
-  const effort = reasoning && (efforts.length === 0 || efforts.includes(reasoning)) ? reasoning : ''
+  // A listed model takes only the efforts it lists (none when it lists none): switching models
+  // drops an effort the new one does not take, so the save is not refused. An unlisted model may
+  // take any, so the effort is kept as is.
+  const effort = reasoning && (chosenModel ? efforts.includes(reasoning) : true) ? reasoning : ''
   const dirty = ref !== settings.model || effort !== (settings.reasoning ?? '')
   const keyMissing = info?.keyName && settings.credentials && !settings.credentials[info.keyName]?.configured
 
