@@ -9,6 +9,29 @@ import { useToast } from '../toasts'
 import { imeEnter } from '../ime'
 import { markLaunch } from '../launch'
 import { setReply, useReply, withQuote } from '../messages'
+import type { Pane } from '../settings/Settings'
+
+/** Slash commands: typed `/` opens the menu; each runs here instead of being sent to the agent. */
+interface SlashCommand {
+  name: string
+  description: string
+  /** Shown only while the agent is working. */
+  whileRunning?: boolean
+}
+const COMMANDS: SlashCommand[] = [
+  { name: 'compact', description: '压缩对话：较早的部分总结成摘要' },
+  { name: 'context', description: '查看上下文：提示词、工具、对话各占多少' },
+  { name: 'status', description: '当前模型和上一次请求的 token' },
+  { name: 'stop', description: '停止 agent 当前的工作', whileRunning: true },
+]
+
+/** The commands matching what is typed, or null when the text is not a command. */
+export function slashMatches(text: string, running: boolean): SlashCommand[] | null {
+  const m = /^\/([a-z]*)$/i.exec(text.trim())
+  if (!m || text.includes('\n')) return null
+  const q = m[1]!.toLowerCase()
+  return COMMANDS.filter(c => c.name.startsWith(q) && (!c.whileRunning || running))
+}
 
 interface Draft {
   key: number
@@ -26,10 +49,14 @@ interface Draft {
 
 let nextKey = 1
 
-export function Composer({ running, canDrop, onStop }: { running: boolean; canDrop: boolean; onStop: () => void }) {
+export function Composer({ running, canDrop, onStop, onOpenSettings }: { running: boolean; canDrop: boolean; onStop: () => void; onOpenSettings?: (pane: Pane) => void }) {
   const toast = useToast()
   const [text, setText] = useState('')
+  const [picked, setPicked] = useState(0)
   const [drafts, setDrafts] = useState<Draft[]>([])
+  const matches = drafts.length === 0 ? slashMatches(text, running) : null
+  const menuOpen = matches !== null && matches.length > 0
+  useEffect(() => setPicked(0), [text])
   const reply = useReply()
   const input = useRef<HTMLTextAreaElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
@@ -97,7 +124,38 @@ export function Composer({ running, canDrop, onStop }: { running: boolean; canDr
   const failed = drafts.some(d => d.status === 'failed')
   const canSend = !uploading && !failed && (text.trim() !== '' || drafts.length > 0)
 
+  const runCommand = async (command: SlashCommand) => {
+    setText('')
+    switch (command.name) {
+      case 'stop':
+        return onStop()
+      case 'context':
+        return onOpenSettings?.('context')
+      case 'compact':
+        try {
+          // The conversation shows it from here: a "compacting" line, then "compacted".
+          await api.compact()
+        } catch (error) {
+          toast('error', `没有压缩：${cleanError(error)}`)
+        }
+        return
+      case 'status':
+        try {
+          const [settings, report] = await Promise.all([api.settings(), api.contextReport()])
+          const last = report.lastRequest
+          toast('info', `模型 ${settings.model}${last ? ` · 上一次请求 ${last.promptTokens.toLocaleString()} token（缓存 ${last.cachedTokens.toLocaleString()}）` : ''}`)
+        } catch (error) {
+          toast('error', cleanError(error))
+        }
+        return
+    }
+  }
+
   const submit = async () => {
+    if (menuOpen) {
+      // A complete command runs; a partial one runs the highlighted match.
+      return runCommand(matches![Math.min(picked, matches!.length - 1)]!)
+    }
     if (!canSend) return
     const body = text.trim()
     const sending = drafts
@@ -170,6 +228,24 @@ export function Composer({ running, canDrop, onStop }: { running: boolean; canDr
   }, [addFiles])
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (menuOpen) {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault()
+        const n = matches!.length
+        setPicked(p => (p + (event.key === 'ArrowDown' ? 1 : n - 1)) % n)
+        return
+      }
+      if (event.key === 'Tab') {
+        event.preventDefault()
+        setText(`/${matches![Math.min(picked, matches!.length - 1)]!.name}`)
+        return
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setText('')
+        return
+      }
+    }
     if (event.key === 'Escape' && reply) {
       event.preventDefault()
       setReply(null)
@@ -196,6 +272,25 @@ export function Composer({ running, canDrop, onStop }: { running: boolean; canDr
           void submit()
         }}
       >
+        {menuOpen && (
+          <div className="slash-menu" role="listbox" aria-label="命令">
+            {matches!.map((c, i) => (
+              <button
+                key={c.name}
+                type="button"
+                role="option"
+                aria-selected={i === picked}
+                className={`slash-item${i === picked ? ' picked' : ''}`}
+                onMouseEnter={() => setPicked(i)}
+                onMouseDown={event => event.preventDefault()}
+                onClick={() => void runCommand(c)}
+              >
+                <span className="slash-name">/{c.name}</span>
+                <span className="slash-desc">{c.description}</span>
+              </button>
+            ))}
+          </div>
+        )}
         {reply && (
           <div className="reply-preview">
             <div className="reply-preview-text">
@@ -268,7 +363,7 @@ export function Composer({ running, canDrop, onStop }: { running: boolean; canDr
           }}
         />
       </form>
-      <div className="hint">Enter 发送 · Shift+Enter 换行 · 可以拖入或粘贴图片和文件 · 断网时消息会先排队</div>
+      <div className="hint">Enter 发送 · Shift+Enter 换行 · 输入 / 看命令 · 可以拖入或粘贴图片和文件 · 断网时消息会先排队</div>
       {dragging && (
         <div className="drop-overlay">
           <div className="drop-card">

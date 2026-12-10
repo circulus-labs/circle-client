@@ -8,12 +8,24 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { api, ask, cleanError, type PluginInfo, type PluginKey, type ToolPolicy } from '../bridge'
 import { PanelIcons } from '../icons'
 import { useToast } from '../toasts'
+import { Extensions } from './Extensions'
 import { ToolPermissions, type ConnectorsHead } from './Connectors'
 
 /** A plugin that is also a panel uses the panel's icon. */
 const ICONS: Record<string, ReactNode> = { papers: PanelIcons.papers, reminders: PanelIcons.reminders, feeds: PanelIcons.feeds }
 
-export function Plugins({ active, onHead }: { active: boolean; onHead: (head: ConnectorsHead | null) => void }) {
+export function Plugins({
+  active,
+  onHead,
+  installing = false,
+  onInstallClose = () => {},
+}: {
+  active: boolean
+  onHead: (head: ConnectorsHead | null) => void
+  /** The pane head's "+" is open: show the install form. */
+  installing?: boolean
+  onInstallClose?: () => void
+}) {
   const toast = useToast()
   const [list, setList] = useState<PluginInfo[] | Error | null>(null)
   const [detailId, setDetailId] = useState<string | null>(null)
@@ -78,6 +90,8 @@ export function Plugins({ active, onHead }: { active: boolean; onHead: (head: Co
   else
     body = (
       <>
+        <Extensions kind="plugin" active={active} installing={installing} onInstallClose={onInstallClose} />
+        {/* Above: the packages the user added; these are Circle's own. */}
         <ul className="conn-list">
           {list.map(p => (
             <li
@@ -104,7 +118,7 @@ export function Plugins({ active, onHead }: { active: boolean; onHead: (head: Co
             </li>
           ))}
         </ul>
-        <p className="muted small conn-note">插件是 agent 自带的能力，不用连接账号。点开一个插件，可以给它的每个功能单独设权限。</p>
+        <p className="muted small conn-note">插件是 agent 自带的能力，不用连接账号。点开一个插件，可以给它的每个功能单独设权限。右上角的 + 可以从 npm、GitHub 或本地文件夹添加别的插件。</p>
       </>
     )
 

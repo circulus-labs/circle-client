@@ -541,3 +541,32 @@ test('timeline: a subagent is one item from start to finish, and survives a turn
   assert.equal(t.get('subagent:child-2').description, 'Look up flights')
   assert.equal(t.list().filter(i => i.kind === 'subagent').length, 2)
 })
+
+test('timeline: compaction and recap events become their own items', () => {
+  const t = new Timeline()
+  const [c] = t.apply({ seq: 1, time: 10, kind: 'compacted', trigger: 'idle', items: 40, tokens: 52000 })
+  assert.deepEqual(c, { key: 'e:1', kind: 'compacted', time: 10, trigger: 'idle', items: 40, tokens: 52000 })
+  const [r] = t.apply({ seq: 2, time: 11, kind: 'recap', title: '昨晚', text: '- a', sources: ['GitHub'] })
+  assert.equal(r.kind, 'recap')
+  assert.equal(r.title, '昨晚')
+  assert.deepEqual(r.sources, ['GitHub'])
+  assert.equal(t.list().length, 2)
+})
+
+test("a turn's usage lands on its last reply, not on an earlier turn's", () => {
+  const t = new Timeline()
+  const usage = { calls: 3, input: 30_000, cached: 27_000, output: 900, context: 12_000 }
+  t.apply({ seq: 1, time: 1, kind: 'assistant_message', text: 'earlier turn' })
+  t.apply({ seq: 2, time: 2, kind: 'user_message', clientId: 'c', text: 'go', deviceId: 'd' })
+  t.apply({ seq: 3, time: 3, kind: 'assistant_message', text: 'first part' })
+  t.apply({ seq: 4, time: 4, kind: 'tool_start', toolCallId: 'x', name: 'bash', args: '{}' })
+  t.apply({ seq: 5, time: 5, kind: 'assistant_message', text: 'done' })
+  const changed = t.apply({ seq: 6, time: 6, kind: 'turn_end', outcome: 'completed', usage })
+  assert.deepEqual(changed.map(i => i.key), ['e:5'])
+  assert.deepEqual(t.get('e:5').usage, usage)
+  assert.equal(t.get('e:3').usage, undefined)
+  // A turn that wrote nothing after the user's message: no reply to carry it.
+  t.apply({ seq: 7, time: 7, kind: 'user_message', clientId: 'c2', text: 'again', deviceId: 'd' })
+  assert.deepEqual(t.apply({ seq: 8, time: 8, kind: 'turn_end', outcome: 'completed', usage }), [])
+  assert.equal(t.get('e:1').usage, undefined)
+})

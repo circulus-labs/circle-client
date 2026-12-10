@@ -13,7 +13,7 @@ import { takeLaunch } from '../launch'
 import { useVerbose } from '../prefs'
 import { useDeleted } from '../messages'
 import { reducedMotion, runSpring, type Spring } from '../spring'
-import { TimelineRow, type ItemContext } from './items'
+import { CompactCommand, TimelineRow, type ItemContext } from './items'
 
 const NEAR_BOTTOM = 120
 /** How far above the bottom before the jump button shows. */
@@ -21,12 +21,14 @@ const FAR_FROM_BOTTOM = 400
 /** The sent message's flight: quick, barely any overshoot. */
 const SEND_SPRING: Spring = { duration: 0.5, bounce: 0.12 }
 
-export function Conversation({ items, hide, ctx, running, follow, dock }: {
+export function Conversation({ items, hide, ctx, running, compacting, follow, dock }: {
   items: TimelineItem[]
   /** An item shown elsewhere (the card the island holds). */
   hide?: string
   ctx: ItemContext
   running: boolean
+  /** The conversation is being compacted (agent status), since when and for whom. */
+  compacting?: { since: number; trigger: 'idle' | 'auto' | 'manual' }
   follow: number
   dock: ReactNode
 }) {
@@ -195,8 +197,9 @@ export function Conversation({ items, hide, ctx, running, follow, dock }: {
           {visible.map(item => (
             <TimelineRow key={item.key} item={item} ctx={ctx} />
           ))}
+          {compacting && <Compacting since={compacting.since} manual={compacting.trigger === 'manual'} />}
         </div>
-        {running && (
+        {running && !compacting && (
           <div className="working">
             <span className="pulse">
               <i />
@@ -214,6 +217,31 @@ export function Conversation({ items, hide, ctx, running, follow, dock }: {
         {dock}
       </div>
     </div>
+  )
+}
+
+/** While the conversation is compacted: one quiet line with the time so far. */
+function Compacting({ since, manual }: { since: number; manual: boolean }) {
+  const [now, setNow] = useState(Date.now())
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [])
+  const seconds = Math.max(0, Math.round((now - since) / 1000))
+  return (
+    <>
+      {manual && <CompactCommand />}
+      <div className="row compacting" role="status">
+        <span className="pulse">
+          <i />
+          <i />
+          <i />
+        </span>
+        <span>正在压缩对话</span>
+        <span className="compacting-time">{seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`}</span>
+        <span className="compacting-hint">· 通常 1–2 分钟</span>
+      </div>
+    </>
   )
 }
 

@@ -17,7 +17,7 @@ import { Welcome } from './components/Welcome'
 import { isOverdue, toolLabel } from './format'
 import { CloseIcon, MenuIcon } from './icons'
 import { rememberedPanel, rememberPanel, visiblePanels, type PanelId } from './panels'
-import { Settings } from './settings/Settings'
+import { Settings, type Pane } from './settings/Settings'
 import { useToast } from './toasts'
 
 /** Replaces items by key, appending new ones in order. */
@@ -39,6 +39,7 @@ export function App() {
   const [state, setState] = useState<AppState | null>(null)
   const [follow, setFollow] = useState(0)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [settingsPane, setSettingsPane] = useState<Pane | undefined>(undefined)
   // Phones: the panels and settings live in a drawer behind the top bar's menu button.
   const phone = api.platform === 'ios'
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -122,7 +123,11 @@ export function App() {
   const status = state?.status ?? { phase: 'connecting' as const }
   const connected = status.phase === 'connected'
   const running = connected && status.agent.state === 'running'
-  const ctx = useMemo(() => ({ binding, connected, onAnswer, onView: setViewing, onOpenPanel: selectPanel }), [binding, connected, onAnswer, selectPanel])
+  // The setting lives on the server; read it once connected (settings events keep it current).
+  const ctx = useMemo(
+    () => ({ binding, connected, onAnswer, onView: setViewing, onOpenPanel: selectPanel }),
+    [binding, connected, onAnswer, selectPanel],
+  )
   const panels = useMemo(() => visiblePanels(state?.features ?? []), [state?.features])
   const openCards = useMemo(() => (state?.items ?? []).filter((i): i is Extract<TimelineItem, { kind: 'card' }> => i.kind === 'card' && i.status === 'open'), [state?.items])
   // The step the agent is on: the newest tool call still running (the island shows its name).
@@ -183,7 +188,7 @@ export function App() {
           <Banner status={status} />
           {shown === 'chat' && (
             <div className="chat-workspace">
-              <Conversation items={state.items} hide={islandCard} ctx={ctx} running={running} follow={follow} dock={<Composer running={running} canDrop={!settingsOpen} onStop={onStop} />} />
+              <Conversation items={state.items} hide={islandCard} ctx={ctx} running={running} compacting={connected ? status.agent.compacting : undefined} follow={follow} dock={<Composer running={running} canDrop={!settingsOpen} onStop={onStop} onOpenSettings={pane => { setSettingsPane(pane); setSettingsOpen(true) }} />} />
               {previewOpen && (
                 <aside
                   id="chat-browser-preview"
@@ -217,7 +222,11 @@ export function App() {
         features={state.features}
         account={state.account}
         accountServer={state.defaults.accountServer}
-        onClose={() => setSettingsOpen(false)}
+        initialPane={settingsPane}
+        onClose={() => {
+          setSettingsOpen(false)
+          setSettingsPane(undefined)
+        }}
         onSignOut={async () => {
           const next = await api.signOut()
           setBrowserPreview(false)
