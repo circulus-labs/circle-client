@@ -4360,6 +4360,16 @@ button.icon.msg-action svg:not(.stroke-icon) {
   min-height: 30px;
   margin: 2px 0 -10px -6px;
 }
+/* A reply's token usage: always shown, quiet, after the actions. */
+.usage-note {
+  margin-left: 6px;
+  order: -1;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: default;
+}
 .reaction-badge {
   display: inline-flex;
   align-items: center;

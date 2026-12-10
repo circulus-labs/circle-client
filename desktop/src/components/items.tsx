@@ -147,6 +147,7 @@ function Subagent({ item, title }: { item: Item<'subagent'>; title: string }) {
         <span className="subagent-status">
           {SUBAGENT_STATUS[item.status]}
           {item.endedAt && minutes > 0 ? ` · ${minutes} 分钟` : ''}
+          {item.usage ? ` · ${tokenCount(item.usage.input + item.usage.output)} tokens` : ''}
         </span>
       </button>
       {open && item.summary && <div className="subagent-summary">{item.summary}</div>}
@@ -192,6 +193,7 @@ function AssistantMessage({ item, title }: { item: Item<'assistant'>; title: str
       {item.text.trim() && (
         <div className="msg-foot">
           <ReactionBadge itemKey={item.key} />
+          {item.usage && <UsageNote usage={item.usage} what="这一轮" />}
           <MessageActions itemKey={item.key} time={item.time} side="assistant" copy={item.text} source={item.text} reply={{ key: item.key, author: 'Circle', text: plainText(item.text) }} onDone={press.hide} />
         </div>
       )}
@@ -463,12 +465,35 @@ export function CompactCommand() {
   )
 }
 
-/** "297.9K" / "1.24M". */
-export const tokenCount = (n: number): string => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(2)}M` : `${(n / 1000).toFixed(1)}K`)
+/** "820" / "297.9K" / "1.24M". */
+export const tokenCount = (n: number): string => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(2)}M` : n >= 1000 ? `${(n / 1000).toFixed(1)}K` : String(n))
 
 function compactedText(trigger: 'idle' | 'auto' | 'manual', tokens?: number): string {
   const from = tokens ? ` · 原来 ${tokenCount(tokens)} tokens` : ''
   if (trigger === 'idle') return `你不在时压缩了对话${from}`
   if (trigger === 'auto') return `对话太长，已自动压缩${from}`
   return `已压缩对话${from}`
+}
+
+type Usage = NonNullable<Item<'assistant'>['usage']>
+
+/** What a run of model calls used: input (and how much of it the cache served), output, calls. */
+export function usageText(u: Usage): string {
+  const cache = u.input > 0 ? Math.round((u.cached / u.input) * 100) : 0
+  return `输入 ${tokenCount(u.input)} · 缓存 ${cache}% · 输出 ${tokenCount(u.output)} · ${u.calls} 次调用`
+}
+
+function UsageNote({ usage, what }: { usage: Usage; what: string }) {
+  const n = (v: number) => v.toLocaleString('zh-CN')
+  const detail = [
+    `${what}调用模型 ${usage.calls} 次`,
+    `送进模型 ${n(usage.input)} tokens，其中 ${n(usage.cached)} 命中缓存、${n(usage.input - usage.cached)} 按原价`,
+    `模型写了 ${n(usage.output)} tokens（含思考）`,
+    `现在的上下文约 ${n(usage.context)} tokens`,
+  ].join('\n')
+  return (
+    <span className="usage-note" title={detail}>
+      {usageText(usage)}
+    </span>
+  )
 }

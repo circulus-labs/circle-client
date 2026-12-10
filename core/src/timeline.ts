@@ -2,7 +2,7 @@
 // one per tool call (start and end merged), one per card (open → closed), one per background
 // subagent (started → finished), plus notices and reminders that came due.
 // Serializable, so platforms can cache it and redraw instantly on the next start.
-import type { Attachment, Card, CardResponse, ConversationEvent, MailAlert, NoticeCode, Reminder } from '@circle/protocol'
+import type { Attachment, Card, CardResponse, ConversationEvent, MailAlert, NoticeCode, Reminder, TokenUsage } from '@circle/protocol'
 
 export type TimelineItem =
   | {
@@ -16,7 +16,8 @@ export type TimelineItem =
       /** Sent from this device and not yet recorded by the gateway. */
       pending?: boolean
     }
-  | { key: string; kind: 'assistant'; time: number; text: string; reasoning?: string }
+  /** `usage`: on the turn's last reply, what the whole turn's model calls used. */
+  | { key: string; kind: 'assistant'; time: number; text: string; reasoning?: string; usage?: TokenUsage }
   | {
       key: string
       kind: 'tool'
@@ -53,6 +54,7 @@ export type TimelineItem =
       /** The start of its final answer. */
       summary?: string
       endedAt?: number
+      usage?: TokenUsage
     }
   /** The conversation was compacted: older turns were folded into a summary (drawn as a torn-receipt line). */
   | { key: string; kind: 'compacted'; time: number; trigger: 'idle' | 'auto' | 'manual'; items?: number; tokens?: number }
@@ -157,6 +159,18 @@ export class Timeline {
       }
       case 'turn_end': {
         const changed: TimelineItem[] = []
+        if (event.usage) {
+          // The turn's last reply carries its usage (none if the turn wrote no text).
+          for (let i = this.items.length - 1; i >= 0; i--) {
+            const item = this.items[i]!
+            if (item.kind === 'user') break
+            if (item.kind === 'assistant') {
+              item.usage = event.usage
+              changed.push(item)
+              break
+            }
+          }
+        }
         if (event.outcome !== 'completed') {
           // Tools still marked running belonged to the turn that just ended.
           for (const item of this.items) {
@@ -212,6 +226,7 @@ export class Timeline {
         item.endedAt = time
         if (event.description && !item.description) item.description = event.description
         if (event.summary) item.summary = event.summary
+        if (event.usage) item.usage = event.usage
         return [item]
       }
       case 'compacted':
