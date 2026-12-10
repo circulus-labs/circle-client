@@ -12,7 +12,6 @@ const SECTION_LABELS: Record<string, string> = {
   'circle-context:instructions': '你的指令',
   'circle-feeds:user-profile': '记忆（USER.md）',
   'circle-gmail:guide': 'Gmail 说明和写信风格',
-  'circle-context:tool-results': '工具输出的用法',
   'circle:workspace-lock': '工作区范围',
 }
 /** Sections that are edited above instead of switched off here. */
