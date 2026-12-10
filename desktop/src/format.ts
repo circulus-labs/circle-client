@@ -121,6 +121,8 @@ export function noticeText(item: Extract<TimelineItem, { kind: 'notice' }>): str
       return `服务器断开期间丢了 ${item.data?.count ?? '一些'} 条 agent 更新。`
     case 'delivery_failed':
       return `有一条消息没能送到 agent：${item.data?.reason ?? ''}`
+    case 'compact_failed':
+      return '压缩对话没有成功，对话保持原样。'
     default:
       return item.text
   }

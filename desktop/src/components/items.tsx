@@ -22,8 +22,6 @@ export interface ItemContext {
   onView: (attachment: Attachment) => void
   /** Opens a sidebar panel, e.g. 目标 from a to-do that came due. */
   onOpenPanel: (id: PanelId) => void
-  /** Draw a torn-receipt line where the conversation was compacted (Settings → 模型 → 压缩). */
-  compactDivider: boolean
 }
 
 export function TimelineRow({ item, ctx }: { item: TimelineItem; ctx: ItemContext }) {
@@ -89,11 +87,13 @@ export function TimelineRow({ item, ctx }: { item: TimelineItem; ctx: ItemContex
     case 'subagent':
       return <Subagent item={item} title={title} />
     case 'compacted':
-      if (!ctx.compactDivider) return null
       return (
-        <div className="row compact-tear" role="separator" title={`${title}${item.tokens ? ` · 约 ${Math.round(item.tokens / 1000)}k tokens 收进了摘要` : ''}`}>
-          <span className="compact-tear-label">{item.trigger === 'idle' ? '你离开了一阵，前面的对话已整理成摘要' : item.trigger === 'manual' ? '按你的 /compact，前面的对话已整理成摘要' : '对话太长，前面的部分已整理成摘要'}</span>
-        </div>
+        <>
+          {item.trigger === 'manual' && <CompactCommand />}
+          <div className="row compact-note" title={title}>
+            {compactedText(item.trigger, item.tokens)}
+          </div>
+        </>
       )
     case 'recap':
       return <Recap item={item} title={title} />
@@ -450,4 +450,25 @@ function CredentialCard({ item, ctx, title }: { item: CardItem; ctx: ItemContext
       {filling && item.status === 'open' && <CredentialDialog card={card} onClose={() => setFilling(false)} />}
     </div>
   )
+}
+
+/** The user's /compact, as they typed it. */
+export function CompactCommand() {
+  return (
+    <div className="row compact-command">
+      <span>
+        <i>/</i>compact
+      </span>
+    </div>
+  )
+}
+
+/** "297.9K" / "1.24M". */
+export const tokenCount = (n: number): string => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(2)}M` : `${(n / 1000).toFixed(1)}K`)
+
+function compactedText(trigger: 'idle' | 'auto' | 'manual', tokens?: number): string {
+  const from = tokens ? ` · 原来 ${tokenCount(tokens)} tokens` : ''
+  if (trigger === 'idle') return `你不在时压缩了对话${from}`
+  if (trigger === 'auto') return `对话太长，已自动压缩${from}`
+  return `已压缩对话${from}`
 }

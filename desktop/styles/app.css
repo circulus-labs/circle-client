@@ -4684,45 +4684,38 @@ dialog.source-dialog::backdrop {
   font-size: 12px;
 }
 
-/* Where the conversation was compacted: a receipt torn across, with a quiet label in the gap. */
-.row.compact-tear {
-  align-self: stretch;
-  position: relative;
-  display: flex;
-  justify-content: center;
-  margin: 18px 0;
-  padding: 10px 0;
+/* Compaction: the user's /compact as a small command bubble, then one quiet line. */
+.row.compact-command {
+  align-self: flex-end;
+  margin: 10px 0 2px;
 }
-.row.compact-tear::before,
-.row.compact-tear::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 8px;
-  background-repeat: repeat-x;
-  background-size: 12px 8px;
+.row.compact-command span {
+  display: inline-block;
+  padding: 8px 14px;
+  border-radius: 14px;
+  background: var(--surface-2, var(--surface));
+  color: var(--accent);
+  font-size: 15px;
+}
+.row.compact-command i {
+  font-style: normal;
   opacity: 0.55;
 }
-/* Upper edge: teeth pointing down; lower edge: teeth pointing up, like the two halves of a tear. */
-.row.compact-tear::before {
-  top: 0;
-  background-image: linear-gradient(135deg, var(--border) 25%, transparent 25%), linear-gradient(225deg, var(--border) 25%, transparent 25%);
-  background-position: 0 0;
-}
-.row.compact-tear::after {
-  bottom: 0;
-  background-image: linear-gradient(45deg, var(--border) 25%, transparent 25%), linear-gradient(315deg, var(--border) 25%, transparent 25%);
-  background-position: 0 0;
-}
-.compact-tear-label {
-  position: relative;
-  z-index: 1;
-  padding: 2px 10px;
-  border-radius: 999px;
-  background: var(--bg);
+.row.compact-note,
+.row.compacting {
+  align-self: flex-start;
+  margin: 8px 0 10px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
+}
+.row.compacting {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+.compacting-time {
+  font-variant-numeric: tabular-nums;
 }
 
 /* A recap from the 回顾 plugin: a card of its own, not a chat bubble. */

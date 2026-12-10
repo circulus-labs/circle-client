@@ -51,8 +51,6 @@ export function App() {
   const browserTrigger = useRef<HTMLButtonElement>(null)
   /** The card the island holds; the conversation leaves it out. */
   const [islandCard, setIslandCard] = useState<string | undefined>()
-  /** The torn-receipt line at compactions (a model setting, on unless the user turned it off). */
-  const [compactDivider, setCompactDivider] = useState(true)
 
   useEffect(() => {
     const offs = [
@@ -73,7 +71,6 @@ export function App() {
       api.onPapers(papers => setState(s => s && { ...s, papers })),
       api.onFeeds(feeds => setState(s => s && { ...s, feeds })),
       api.onAccount(account => setState(s => s && { ...s, account })),
-      api.onSettings(settings => setCompactDivider(settings.compactDivider !== false)),
     ]
     api.state().then(initial => {
       setState(initial)
@@ -127,21 +124,9 @@ export function App() {
   const connected = status.phase === 'connected'
   const running = connected && status.agent.state === 'running'
   // The setting lives on the server; read it once connected (settings events keep it current).
-  const hasSettings = state?.features.includes('settings') ?? false
-  useEffect(() => {
-    if (!connected || !hasSettings) return
-    let live = true
-    api
-      .settings()
-      .then(r => live && setCompactDivider(r.compactDivider !== false))
-      .catch(() => {})
-    return () => {
-      live = false
-    }
-  }, [connected, hasSettings])
   const ctx = useMemo(
-    () => ({ binding, connected, onAnswer, onView: setViewing, onOpenPanel: selectPanel, compactDivider }),
-    [binding, connected, onAnswer, selectPanel, compactDivider],
+    () => ({ binding, connected, onAnswer, onView: setViewing, onOpenPanel: selectPanel }),
+    [binding, connected, onAnswer, selectPanel],
   )
   const panels = useMemo(() => visiblePanels(state?.features ?? []), [state?.features])
   const openCards = useMemo(() => (state?.items ?? []).filter((i): i is Extract<TimelineItem, { kind: 'card' }> => i.kind === 'card' && i.status === 'open'), [state?.items])
@@ -203,7 +188,7 @@ export function App() {
           <Banner status={status} />
           {shown === 'chat' && (
             <div className="chat-workspace">
-              <Conversation items={state.items} hide={islandCard} ctx={ctx} running={running} follow={follow} dock={<Composer running={running} canDrop={!settingsOpen} onStop={onStop} onOpenSettings={pane => { setSettingsPane(pane); setSettingsOpen(true) }} />} />
+              <Conversation items={state.items} hide={islandCard} ctx={ctx} running={running} compacting={connected ? status.agent.compacting : undefined} follow={follow} dock={<Composer running={running} canDrop={!settingsOpen} onStop={onStop} onOpenSettings={pane => { setSettingsPane(pane); setSettingsOpen(true) }} />} />
               {previewOpen && (
                 <aside
                   id="chat-browser-preview"

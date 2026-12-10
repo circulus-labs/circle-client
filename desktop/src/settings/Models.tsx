@@ -233,7 +233,7 @@ const COMPACT_POINTS: CompactAt[] = [300_000, 400_000, 500_000, 1_000_000]
  * When a long conversation is summarised to make room. Earlier means cheaper, faster turns (and
  * scheduled tasks in subagents stay small); later keeps more of the conversation word for word.
  */
-type CompactPatch = { compactAt?: CompactAt | null; idleCompactHours?: IdleHours | null; compactModel?: string | null; compactDivider?: boolean | null }
+type CompactPatch = { compactAt?: CompactAt | null; idleCompactHours?: IdleHours | null; compactModel?: string | null }
 type IdleHours = NonNullable<SettingsResponse['idleCompactHours']>
 const IDLE_HOURS: IdleHours[] = [1, 2, 4, 8, 12, 24]
 const SAME_MODEL = ''
@@ -245,7 +245,6 @@ function Compaction({ settings, catalog, onSave }: { settings: SettingsResponse;
   const window = catalog?.providers.find(p => p.id === provider)?.models.find(m => m.id === model)?.contextWindow
   const idle = settings.idleCompactHours ?? 4
   const summaryModel = settings.compactModel ?? SAME_MODEL
-  const divider = settings.compactDivider !== false
   const listed = (catalog?.providers ?? []).some(p => p.models.some(m => `${p.id}/${m.id}` === summaryModel))
 
   const apply = async (patch: CompactPatch, done: string) => {
@@ -306,10 +305,6 @@ function Compaction({ settings, catalog, onSave }: { settings: SettingsResponse;
             ))}
           </select>
         </label>
-        <div className="row-item">
-          <span className="label">在对话里画一道撕痕</span>
-          <Switch label="压缩处的撕痕" on={divider} onChange={async on => void (await onSave({ compactDivider: on ? null : false }, on ? '压缩的地方会画一道撕痕' : '不再画撕痕'))} />
-        </div>
       </div>
       <p className="field-hint">
         对话越过这个长度时，较早的部分会被总结成一段摘要，最近的对话原样保留。压得早，每轮更快更省、子任务也不容易撑满；压得晚，记得的原话更多。

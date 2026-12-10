@@ -133,7 +133,8 @@ export function Composer({ running, canDrop, onStop, onOpenSettings }: { running
         return onOpenSettings?.('context')
       case 'compact':
         try {
-          toast('info', (await api.compact()).text)
+          // The conversation shows it from here: a "compacting" line, then "compacted".
+          await api.compact()
         } catch (error) {
           toast('error', `没有压缩：${cleanError(error)}`)
         }
