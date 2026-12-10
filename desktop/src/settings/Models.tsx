@@ -252,7 +252,7 @@ function BuiltInEditor({ settings, provider, adding = false, onSave, onChanged, 
   const [baseURL, setBaseURL] = useState(override.baseURL ?? '')
   const [retry, setRetry] = useState<RetryMode | ''>(override.retry ?? '')
   /** null: the built-in catalog. */
-  const [models, setModels] = useState<ModelEntry[] | null>(override.models ?? null)
+  const [models, setModels] = useState<ModelEntry[] | null>(() => (override.models ? storedEntries(override.models) : null))
   const [more, setMore] = useState(!!(override.baseURL || override.retry || override.models))
   const [busy, setBusy] = useState(false)
   const canKey = settings.agent.connected && settings.agent.supported
@@ -376,7 +376,7 @@ function CustomProviderEditor({ settings, provider, taken, onSave, onChanged, on
   const [requiresKey, setRequiresKey] = useState(stored?.requiresKey ?? false)
   const [retry, setRetry] = useState<RetryMode | ''>(stored?.retry ?? '')
   const [contextWindow, setContextWindow] = useState(formatCapacity(stored?.contextWindow))
-  const [models, setModels] = useState<ModelEntry[]>(stored?.models ?? [])
+  const [models, setModels] = useState<ModelEntry[]>(() => storedEntries(stored?.models))
   const [more, setMore] = useState(!!(stored?.retry || stored?.contextWindow))
   const [busy, setBusy] = useState(false)
   const canKey = settings.agent.connected && settings.agent.supported
@@ -549,6 +549,10 @@ function RetryField({ value, onChange }: { value: RetryMode | ''; onChange: (v: 
     </label>
   )
 }
+
+/** Model lists saved before entries (or served by an older gateway) are plain strings. */
+const storedEntries = (models: readonly (ModelEntry | string)[] | undefined): ModelEntry[] =>
+  (models ?? []).flatMap(m => (typeof m === 'string' ? [{ id: m }] : m && typeof m.id === 'string' ? [m] : []))
 
 const cleanEntries = (models: ModelEntry[]): ModelEntry[] =>
   models
