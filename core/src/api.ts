@@ -46,6 +46,8 @@ import type {
   ExtensionInstallRequest,
   ExtensionPatch,
   ExtensionsResponse,
+  ContextReport,
+  MemoryDocument,
 } from '@circle/protocol'
 
 /** A failed request's reason: native fetch shells reject with a bare string, not an Error. */
@@ -143,6 +145,25 @@ export class GatewayApi {
   setConnectorToken(id: string, token: string): Promise<ConnectorInfo> {
     const body: ConnectorTokenRequest = { token }
     return this.request('PUT', `/v1/connectors/${encodeURIComponent(id)}/token`, body)
+  }
+
+  /** The composer's /compact: compact the conversation now. */
+  compact(): Promise<{ text: string }> {
+    return this.request('POST', '/v1/conversation/compact')
+  }
+
+  /** Settings → 上下文: where the last request's tokens went. */
+  contextReport(): Promise<ContextReport> {
+    return this.request('GET', '/v1/context')
+  }
+
+  /** USER.md, the user's profile the agent keeps. */
+  memory(): Promise<MemoryDocument> {
+    return this.request('GET', '/v1/context/memory')
+  }
+
+  saveMemory(text: string): Promise<MemoryDocument> {
+    return this.request('PUT', '/v1/context/memory', { text })
   }
 
   /** The plugin and connector packages the user installed (feature `extensions`). */

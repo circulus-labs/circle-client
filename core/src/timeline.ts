@@ -55,7 +55,7 @@ export type TimelineItem =
       endedAt?: number
     }
   /** The conversation was compacted: older turns were folded into a summary (drawn as a torn-receipt line). */
-  | { key: string; kind: 'compacted'; time: number; trigger: 'idle' | 'auto'; items?: number; tokens?: number }
+  | { key: string; kind: 'compacted'; time: number; trigger: 'idle' | 'auto' | 'manual'; items?: number; tokens?: number }
   /** The 回顾 plugin's recap of the user's connected accounts, written while they were away. */
   | { key: string; kind: 'recap'; time: number; title: string; text: string; sources?: string[] }
   | {

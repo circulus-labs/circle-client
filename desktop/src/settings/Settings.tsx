@@ -5,17 +5,19 @@ import { api, ask, type Account, type Binding, type Feature } from '../bridge'
 import { CloseIcon, BackIcon, ChevronIcon, NavIcons, PlusIcon } from '../icons'
 import { Connectors, type ConnectorsHead } from './Connectors'
 import { Browser } from './Browser'
+import { Context } from './Context'
 import { Models } from './Models'
 import { Notifications } from './Notifications'
 import { Plugins } from './Plugins'
 import { Devices, General, Permissions } from './panes'
 import { Secrets, type PaneHead } from './Secrets'
 
-type Pane = 'general' | 'models' | 'connectors' | 'plugins' | 'secrets' | 'browser' | 'notifications' | 'permissions' | 'devices'
+export type Pane = 'general' | 'models' | 'context' | 'connectors' | 'plugins' | 'secrets' | 'browser' | 'notifications' | 'permissions' | 'devices'
 /** `shell`: only where the shell has it (the web app's Web Push). */
 const PANES: Array<{ id: Pane; title: string; feature?: Feature; shell?: 'push' }> = [
   { id: 'general', title: '通用' },
   { id: 'models', title: '模型' },
+  { id: 'context', title: '上下文' },
   { id: 'connectors', title: '连接器' },
   { id: 'plugins', title: '插件' },
   { id: 'secrets', title: '密钥', feature: 'secrets' },
@@ -34,6 +36,7 @@ export function Settings({
   accountServer,
   onClose,
   onSignOut,
+  initialPane,
 }: {
   open: boolean
   binding: Binding
@@ -42,11 +45,16 @@ export function Settings({
   accountServer: string
   onClose: () => void
   onSignOut: () => void
+  /** Open on this pane (the composer's /context); otherwise where the user left it. */
+  initialPane?: Pane
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const list = api.platform === 'ios'
   // On the list (phones), no section is open.
   const [pane, setPane] = useState<Pane | null>(list ? null : 'general')
+  useEffect(() => {
+    if (open && initialPane) setPane(initialPane)
+  }, [open, initialPane])
   // The connectors and plugins panes can open one item's page; each reports its title and a way back.
   const [head, setHead] = useState<ConnectorsHead | null>(null)
   const [pluginHead, setPluginHead] = useState<ConnectorsHead | null>(null)
@@ -151,6 +159,7 @@ export function Settings({
         )}
         {open && pane === 'general' && <General binding={binding} account={account} accountServer={accountServer} />}
         {open && pane === 'models' && <Models active />}
+        {open && pane === 'context' && <Context active />}
         {/* Always mounted, so a pending authorization keeps polling while you look elsewhere. */}
         <Connectors active={open && pane === 'connectors'} onHead={setHead} installing={installing === 'connector'} onInstallClose={() => setInstalling(null)} />
         <Plugins active={open && pane === 'plugins'} onHead={setPluginHead} installing={installing === 'plugin'} onInstallClose={() => setInstalling(null)} />

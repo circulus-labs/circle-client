@@ -57,6 +57,8 @@ import {
   type ExtensionInfo,
   type ExtensionInstallRequest,
   type ExtensionsResponse,
+  type ContextReport,
+  type MemoryDocument,
 } from '@circle/protocol'
 import { ApiError, GatewayApi } from './api.js'
 import { E2EClient, decodePairingCode, fingerprint, type DeviceState } from '@circle/e2e'
@@ -581,6 +583,22 @@ export class CircleClient extends Emitter<ClientEvents> {
 
   setConnectorToken(id: string, token: string): Promise<ConnectorInfo> {
     return this.api().setConnectorToken(id, token)
+  }
+
+  compact(): Promise<{ text: string }> {
+    return this.api().compact()
+  }
+
+  contextReport(): Promise<ContextReport> {
+    return this.api().contextReport()
+  }
+
+  memory(): Promise<MemoryDocument> {
+    return this.api().memory()
+  }
+
+  saveMemory(text: string): Promise<MemoryDocument> {
+    return this.api().saveMemory(text)
   }
 
   extensions(): Promise<ExtensionsResponse> {

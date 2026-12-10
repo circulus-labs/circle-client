@@ -92,7 +92,7 @@ export function TimelineRow({ item, ctx }: { item: TimelineItem; ctx: ItemContex
       if (!ctx.compactDivider) return null
       return (
         <div className="row compact-tear" role="separator" title={`${title}${item.tokens ? ` · 约 ${Math.round(item.tokens / 1000)}k tokens 收进了摘要` : ''}`}>
-          <span className="compact-tear-label">{item.trigger === 'idle' ? '你离开了一阵，前面的对话已整理成摘要' : '对话太长，前面的部分已整理成摘要'}</span>
+          <span className="compact-tear-label">{item.trigger === 'idle' ? '你离开了一阵，前面的对话已整理成摘要' : item.trigger === 'manual' ? '按你的 /compact，前面的对话已整理成摘要' : '对话太长，前面的部分已整理成摘要'}</span>
         </div>
       )
     case 'recap':

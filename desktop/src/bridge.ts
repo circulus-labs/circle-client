@@ -58,6 +58,8 @@ import type {
   ExtensionInfo,
   ExtensionInstallRequest,
   ExtensionsResponse,
+  ContextReport,
+  ContextSettings,
   ExtensionKind,
   ExtensionSource,
 } from '@circle/client-core'
@@ -116,6 +118,8 @@ export type {
   ExtensionInstallRequest,
   ExtensionKind,
   ExtensionSource,
+  ContextReport,
+  ContextSettings,
 }
 
 export interface AppState {
@@ -213,6 +217,12 @@ export interface CircleBridge {
   setToolPolicy(id: string, tool: string, policy: ToolPolicy): Promise<ConnectorInfo>
   /** Connects a token connector (GitHub, Notion, Hugging Face) with the user's own personal token. */
   setConnectorToken(id: string, token: string): Promise<ConnectorInfo>
+  /** Compact the conversation now (the composer's /compact). */
+  compact(): Promise<{ text: string }>
+  /** Settings → 上下文: the last request's breakdown, and USER.md. */
+  contextReport(): Promise<ContextReport>
+  memory(): Promise<{ text: string }>
+  saveMemory(text: string): Promise<{ text: string }>
   /** Plugin and connector packages the user installed (feature `extensions`). */
   extensions(): Promise<ExtensionsResponse>
   installExtension(request: ExtensionInstallRequest): Promise<ExtensionInfo>

@@ -100,6 +100,13 @@ export const NavIcons = {
       <path d="M10 10h4v4h-4z" />
     </svg>
   ),
+  context: (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 3.5 21 8l-9 4.5L3 8l9-4.5Z" />
+      <path d="m3 12 9 4.5 9-4.5" />
+      <path d="m3 16 9 4.5 9-4.5" />
+    </svg>
+  ),
   connectors: (
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <rect x="3.5" y="3.5" width="7" height="7" rx="2" />
